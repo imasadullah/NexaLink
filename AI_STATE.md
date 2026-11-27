@@ -1,57 +1,58 @@
-# AI STATE — living handoff file (update at the end of every task and after every sub-step)
+# AI STATE — living handoff
 
-Any AI model must be able to continue the project using only: `AI_PROJECT_BRIEF.md`, this file, and the docs sections named in the task (docs/18 "Read" column).
-Keep this file SHORT (under ~150 lines). Move old history to the bottom "History" section and trim it.
+## 1. Project facts and pinned versions
+- Repo root: NexaLink; base Java package: `com.nexalink.isp` (T-001).
+- Runtime/build pins: Temurin JDK `21.0.13.1+2` (macOS aarch64, installed at `~/.local/share/nexalink/jdks/jdk-21.0.13.1+2`); Maven Wrapper `3.3.4`; Maven distribution `3.10.2`; Spring Boot `4.2.0`.
+- Frontend pins: Node `24.18.0`, npm `11.16.0` (already installed); Angular CLI/build `21.2.31`; Angular framework/compiler `21.2.26`; Bootstrap `5.3.9`; Bootstrap Icons `1.13.2`. Exact packages and full transitive resolution are recorded in `frontend/package-lock.json`.
+- Database pin for T-002: MySQL `8.4.13.1` (not installed yet; latest exact update in the official release notes on 2026-11-24).
+- Official version sources: [Temurin release](https://github.com/adoptium/temurin21-binaries/releases/tag/jdk-21.0.13.1%2B2), [Adoptium support](https://adoptium.net/support), [Spring Boot releases](https://github.com/spring-projects/spring-boot/releases), [Spring Boot requirements](https://docs.spring.io/spring-boot/system-requirements.html), [Maven release history](https://maven.apache.org/docs/history.html), [Maven Wrapper releases](https://github.com/apache/maven-wrapper/releases), [Angular compatibility](https://angular.dev/reference/versions), [Angular CLI npm](https://www.npmjs.com/package/@angular/cli), [Bootstrap npm](https://www.npmjs.com/package/bootstrap), [Bootstrap Icons npm](https://www.npmjs.com/package/bootstrap-icons), [MySQL 8.4 release notes](https://dev.mysql.com/doc/relnotes/mysql/8.4/en/).
+- Temurin archive SHA-256 matched Adoptium's official sidecar: `48067f2b7c958ed104a9d8a5749be7d25220b0a356b4d2d1bcfaab3e16ad0b14`.
+- `~/.zshrc` backup: `~/.zshrc.bak-nexalink`. Added exactly:
+  `export JAVA_HOME="$HOME/.local/share/nexalink/jdks/jdk-21.0.13.1+2/Contents/Home"`
+  `export PATH="$JAVA_HOME/bin:$PATH"`
 
-## 1. Project facts
-- Repo root: NexaLink
-- Base Java package: not selected (T-001)
-- Versions pinned: Java ?, Spring Boot ?, MySQL ?, Node ?, Angular 21.x (T-001 not started)
-- Dev OS: macOS
-- Documentation: docs/ folder in place. Document map is in AI_PROJECT_BRIEF.md §7 (precedence: DOC-19 > DOC-09–13 > DOC-01–08 > CR-001)
-
-## 2. Commands (fill in after T-001, keep accurate)
-- Backend build: unavailable; Java runtime and Maven are not installed
-- Backend run: unavailable; Java runtime and Maven are not installed
-- Backend tests: unavailable; Java runtime and Maven are not installed
-- Frontend install: not established (T-001 not started)
-- Frontend run (dev): not established (T-001 not started)
-- Frontend build: not established (T-001 not started)
-- Frontend tests: not established (T-001 not started)
-- Local DB: host=localhost port=3306 schema=? (credentials are NOT stored here; see local env file)
+## 2. Commands
+- JDK architecture check: `uname -m` → `arm64`.
+- JDK download: `curl -fsSL -D /tmp/nexalink-adoptium.headers 'https://api.adoptium.net/v3/binary/latest/21/ga/mac/aarch64/jdk/hotspot/normal/eclipse' -o /tmp/nexalink-temurin-jdk.tar.gz`.
+- JDK checksum sidecar: `curl -fsSL 'https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_aarch64_mac_hotspot_21.0.13.1_2.tar.gz.sha256.txt'`; verify with `shasum -a 256 /tmp/nexalink-temurin-jdk.tar.gz`.
+- JDK install: `mkdir -p "$HOME/.local/share/nexalink/jdks" && tar -xzf /tmp/nexalink-temurin-jdk.tar.gz -C "$HOME/.local/share/nexalink/jdks"`; back up rc with `cp "$HOME/.zshrc" "$HOME/.zshrc.bak-nexalink"`, then add the two exports above.
+- Frontend install/verify: from `frontend/`, `npm ci`, `CI=true npm run build`, `npm test -- --watch=false`. `CI=true` bypasses the Angular LMDB persistent-cache SIGABRT in this macOS sandbox.
+- Scaffold/package setup used: `npx --yes @angular/cli@21.2.31 new frontend --skip-git --package-manager npm --style css --routing --ssr=false`; `npm install --save-exact bootstrap@5.3.9 bootstrap-icons@1.13.2`; `npm install --save-exact @angular/common@21.2.26 @angular/compiler@21.2.26 @angular/core@21.2.26 @angular/forms@21.2.26 @angular/platform-browser@21.2.26 @angular/router@21.2.26 @angular/compiler-cli@21.2.26 @angular/build@21.2.31 @angular/cli@21.2.31`.
+- Backend test/package: from `backend/`, `./mvnw test` and `./mvnw package` (JDK must be on `PATH`).
+- Backend run: from `backend/`, `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev`; stop with Ctrl-C.
+- Local verification: `curl -i http://127.0.0.1:8080/`; `curl http://127.0.0.1:8080/api/v1/system/ping`; `lsof -nP -iTCP:8080 -sTCP:LISTEN`.
+- Frontend dev server: from `frontend/`, `npm start`.
+- Local DB (T-002): host `localhost`, port `3306`, schema and credentials configured outside the repository.
 
 ## 3. Status
-- Current phase: P0 Foundation
-- Last completed task: none
-- In progress: T-001 — project skeleton and local serving (blocked before implementation)
-- Next 3 tasks: T-001, T-002, T-003 (see docs/development-task-backlog.md)
+- Current phase: P0 Foundation.
+- Last completed task: T-001 — project skeleton, local page and ping (backend/frontend builds and tests, local run, ping and loopback bind verified).
+- In progress: none.
+- Next 3 tasks: T-002, T-003, T-004 (see `docs/development-task-backlog.md`).
 
-## 4. Completed tasks (one line each: ID — what — key files)
-(none yet)
+## 4. Completed tasks
+- T-001 — Spring Boot/Angular skeleton, loopback service, local Bootstrap assets, Maven Wrapper, pinned versions and corrected DOC map; files under `backend/`, `frontend/`, `.gitignore`, `AI_PROJECT_BRIEF.md`, `docs/decision-log-errata-and-risk-register.md`.
 
-## 5. In-progress checkpoint (rewrite after each sub-step)
-Task: T-001 — project skeleton and local serving
-Done so far: Read task rules and cited sections; confirmed the repository has documentation only and the worktree is clean.
-Remaining:
-1. Confirm the concrete Java LTS, Spring Boot, MySQL, and Angular 21 patch versions to pin; repository documents give selection policies but no exact versions.
-2. Establish an Angular 21 compatible Node/npm toolchain, then create frontend with locally bundled Bootstrap CSS and Bootstrap Icons.
-3. Create Spring Boot module skeleton, profiles, loopback server configuration, ping endpoint, frontend-to-backend build copy, and .gitignore.
-4. Run builds, tests, local serving, ping, and bind checks; fill actual commands and versions.
-Uncommitted files: AI_STATE.md
-Known problem right now: No Java runtime or Maven; global Angular CLI is 18.2.5 and reports installed Node 24.18.0 unsupported. Picking unrecorded exact dependency/runtime versions would violate the repository-only source-of-truth and no-invention rules.
+## 5. In-progress checkpoint
+Task: none. T-001 complete.
+Done: app listens on `127.0.0.1:8080`; `GET /` returned 200 and NexaLink HTML; ping returned `{"status":"OK"}`; `lsof` showed `127.0.0.1:8080`. Server stopped after check.
+Remaining: none for T-001.
+Uncommitted files: see `git status`.
+Current problem: Angular production bundle is 504.22 kB, 4.22 kB above the generated 500 kB warning budget; build succeeds. `npm ci` reports 16 moderate audit findings and 5 install-script approvals pending; not changed in T-001.
+Exact next action: start T-002 only in the next session; use its DOC-18 Read column.
 
-## 6. Deviations from docs (must be approved by the user, then recorded as an erratum in docs/19)
-(none)
+## 6. Deviations
+- None. D-041 records exact version pinning and reviewed upgrades.
 
-## 7. Open questions (for the user)
-- T-001: Which exact current-LTS Java, Spring Boot, MySQL 8.4, Angular 21, and compatible Node/npm versions should be pinned? DOC-04 and DOC-05 specify selection policies, not exact releases; local environment has no Java/Maven and only Angular CLI 18.2.5.
-Defaults in use for open questions are listed in docs/19 §4. Q-02 (billing model), Q-03 (proof by payment method) and Q-13 (receipt format) should be confirmed before Phase 1 starts.
+## 7. Open questions
+- No T-001 questions. Q-02 (billing model), Q-03 (proof by payment method), Q-13 (receipt format) remain for their documented decision points.
 
-## 8. Known issues / technical debt
-(none)
+## 8. Known issues
+- Build warning and npm audit/install-script notices are recorded above; no `npm audit fix` was run.
 
-## 9. Key file map (add as the project grows)
-- `docs/development-task-backlog.md` — task definitions and acceptance criteria.
-
-## 10. History (trimmed)
-(none)
+## 9. Key file map
+- `AI_PROJECT_BRIEF.md` — project rules and corrected actual DOC filenames.
+- `docs/development-task-backlog.md` — task scope.
+- `backend/` — Spring Boot app, profiles, ping, Maven wrapper.
+- `frontend/` — Angular app, lockfile, local Bootstrap assets.
+- `docs/decision-log-errata-and-risk-register.md` — decisions; D-041 version policy.

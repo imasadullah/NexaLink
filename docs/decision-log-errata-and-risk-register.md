@@ -75,6 +75,7 @@
 | D-038 | Reminders are sent per invoice (not consolidated per customer) in v1 | Proposed |
 | D-039 | Messaging after the app was offline: reminders still sent late, once, never duplicated | Proposed |
 | D-040 | Platform: Windows 10/11 primary; Linux later | Proposed (D-015) |
+| D-041 | Pin runtime, build-tool, framework, and direct dependency versions using exact manifests and committed lockfiles/wrapper configuration. Select versions from official sources at task start; upgrade pins as an explicit reviewed change and rerun builds/tests. Do not use floating `latest` versions in project configuration. | Accepted (T-001) |
 
 ## 4. Open Questions (status)
 
