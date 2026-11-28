@@ -3,13 +3,18 @@ package com.nexalink.isp.system.api;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
+import com.nexalink.isp.common.api.ApiExceptionHandler;
+import com.nexalink.isp.common.api.RequestSecurityFilter;
+import com.nexalink.isp.common.application.ClockConfiguration;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(SystemController.class)
+@Import({ApiExceptionHandler.class, RequestSecurityFilter.class, ClockConfiguration.class})
 class SystemControllerTest {
     @Autowired
     private MockMvc mockMvc;
@@ -18,6 +23,12 @@ class SystemControllerTest {
     void pingReturnsOk() throws Exception {
         mockMvc.perform(get("/api/v1/system/ping"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("OK"));
+                .andExpect(jsonPath("$.status").value("OK"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .exists("X-Correlation-Id"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Cache-Control", "no-store"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Content-Security-Policy", "default-src 'self'"));
     }
 }

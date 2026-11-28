@@ -1,0 +1,33 @@
+package com.nexalink.isp.common.api;
+
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import java.io.IOException;
+import java.util.UUID;
+
+@Component
+public class RequestSecurityFilter extends OncePerRequestFilter {
+    public static final String CORRELATION_ID_ATTRIBUTE = RequestSecurityFilter.class.getName() + ".correlationId";
+    public static final String CORRELATION_ID_HEADER = "X-Correlation-Id";
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+        String correlationId = UUID.randomUUID().toString();
+        request.setAttribute(CORRELATION_ID_ATTRIBUTE, correlationId);
+        response.setHeader(CORRELATION_ID_HEADER, correlationId);
+        if (request.getRequestURI().startsWith("/api/")) {
+            response.setHeader("Cache-Control", "no-store");
+        }
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        response.setHeader("X-Frame-Options", "DENY");
+        response.setHeader("Referrer-Policy", "no-referrer");
+        response.setHeader("Content-Security-Policy", "default-src 'self'");
+        chain.doFilter(request, response);
+    }
+}
