@@ -21,13 +21,14 @@ public class AuthorizationConfiguration implements WebMvcConfigurer {
             if (method.hasMethodAnnotation(PublicEndpoint.class)) return true;
             AuthService.Profile profile = (AuthService.Profile) request.getAttribute(SessionAuthenticationFilter.CURRENT_PROFILE);
             if (profile == null) return deny(response, HttpServletResponse.SC_UNAUTHORIZED, "AUTHENTICATION_REQUIRED");
+            if (method.hasMethodAnnotation(AuthenticatedOnly.class)) return true;
             RequiresPermission requirement = method.getMethodAnnotation(RequiresPermission.class);
             if (requirement == null) return deny(response, HttpServletResponse.SC_FORBIDDEN, "FORBIDDEN");
             CurrentUser user = new CurrentUser(profile);
             String[] codes = requirement.value();
-            boolean allowed = codes.length == 0 || (requirement.allOf()
+            boolean allowed = requirement.allOf()
                     ? java.util.Arrays.stream(codes).allMatch(user::has)
-                    : java.util.Arrays.stream(codes).anyMatch(user::has));
+                    : java.util.Arrays.stream(codes).anyMatch(user::has);
             if (!allowed) return deny(response, HttpServletResponse.SC_FORBIDDEN, "FORBIDDEN");
             if (method.hasMethodAnnotation(RequiresRecentAuth.class) && !profile.recentlyAuthenticated()) {
                 return deny(response, HttpServletResponse.SC_FORBIDDEN, "AUTH_REAUTH_REQUIRED");

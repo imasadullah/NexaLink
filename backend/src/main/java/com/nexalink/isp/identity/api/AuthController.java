@@ -13,7 +13,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import com.nexalink.isp.security.PublicEndpoint;
-import com.nexalink.isp.security.RequiresPermission;
+import com.nexalink.isp.security.AuthenticatedOnly;
 
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -44,20 +44,20 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
-    @RequiresPermission
+    @AuthenticatedOnly
     public void logout(HttpServletRequest request, HttpServletResponse response) {
         auth.logout(cookie(request));
         expireCookie(request, response);
     }
 
     @GetMapping("/me")
-    @RequiresPermission
+    @AuthenticatedOnly
     public AuthService.Profile me(HttpServletRequest request) {
         return auth.authenticate(cookie(request), true);
     }
 
     @GetMapping("/session")
-    @RequiresPermission
+    @AuthenticatedOnly
     public SessionResponse session(HttpServletRequest request) {
         AuthService.Profile profile = auth.authenticate(cookie(request), false);
         return new SessionResponse(Math.max(0, Duration.between(clock.instant(), profile.idleExpiresAt()).toSeconds()),
@@ -65,7 +65,7 @@ public class AuthController {
     }
 
     @PostMapping("/change-password")
-    @RequiresPermission
+    @AuthenticatedOnly
     public void changePassword(@RequestBody ChangePasswordRequest body, HttpServletRequest request) {
         if (body == null || body.currentPassword() == null || body.newPassword() == null) {
             throw required("currentPassword and newPassword are required");
@@ -74,7 +74,7 @@ public class AuthController {
     }
 
     @PostMapping("/reauthenticate")
-    @RequiresPermission
+    @AuthenticatedOnly
     public ReauthenticationResponse reauthenticate(@RequestBody ReauthenticationRequest body,
                                                    HttpServletRequest request) {
         if (body == null || body.password() == null) throw required("password is required");

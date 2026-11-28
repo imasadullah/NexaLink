@@ -24,18 +24,33 @@ class CurrentUserTest {
     @Test void undeclaredEndpointsFailValidation() throws Exception {
         org.springframework.web.method.HandlerMethod method = new org.springframework.web.method.HandlerMethod(
                 new UndeclaredController(), UndeclaredController.class.getMethod("route"));
-        assertThrows(IllegalStateException.class, () -> EndpointDeclarationValidator.validateDeclaration(method));
+        assertThrows(IllegalStateException.class, () -> EndpointDeclarationValidator.validateDeclaration(method, java.util.Set.of("/test")));
+    }
+
+    @Test void emptyPermissionDeclarationsAreRejected() throws Exception {
+        org.springframework.web.method.HandlerMethod method = new org.springframework.web.method.HandlerMethod(
+                new EmptyPermissionController(), EmptyPermissionController.class.getMethod("route"));
+        assertThrows(IllegalStateException.class, () -> EndpointDeclarationValidator.validateDeclaration(method, java.util.Set.of("/test")));
     }
 
     static class UndeclaredController { public void route() {} }
+    static class EmptyPermissionController { @RequiresPermission public void route() {} }
 
     @Test void declaredPublicEndpointPassesValidation() throws Exception {
         org.springframework.web.method.HandlerMethod method = new org.springframework.web.method.HandlerMethod(
                 new DeclaredController(), DeclaredController.class.getMethod("route"));
-        assertDoesNotThrow(() -> EndpointDeclarationValidator.validateDeclaration(method));
+        assertDoesNotThrow(() -> EndpointDeclarationValidator.validateDeclaration(method, java.util.Set.of("/test")));
     }
 
     static class DeclaredController { @PublicEndpoint public void route() {} }
+
+    @Test void authenticatedOnlyIsLimitedToAuthControllerLifecycleRoutes() throws Exception {
+        org.springframework.web.method.HandlerMethod method = new org.springframework.web.method.HandlerMethod(
+                new AuthenticatedController(), AuthenticatedController.class.getMethod("route"));
+        assertThrows(IllegalStateException.class,
+                () -> EndpointDeclarationValidator.validateDeclaration(method, java.util.Set.of("/api/v1/auth/logout")));
+    }
+    static class AuthenticatedController { @AuthenticatedOnly public void route() {} }
 
     @Test void recentAuthAnnotationDeniesStaleSession() throws Exception {
         org.springframework.web.method.HandlerMethod method = new org.springframework.web.method.HandlerMethod(

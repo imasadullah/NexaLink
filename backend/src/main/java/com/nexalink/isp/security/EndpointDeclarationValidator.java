@@ -17,12 +17,19 @@ public class EndpointDeclarationValidator implements ApplicationListener<Context
             HandlerMethod method = mapping.getValue();
             // Spring Boot's framework error renderer is outside the application API contract.
             if (method.getBeanType().getName().equals("org.springframework.boot.webmvc.autoconfigure.error.BasicErrorController")) continue;
-            validateDeclaration(method);
+            validateDeclaration(method, mapping.getKey().getPatternValues());
         }
     }
 
-    static void validateDeclaration(HandlerMethod method) {
-        if (!method.hasMethodAnnotation(PublicEndpoint.class) && !method.hasMethodAnnotation(RequiresPermission.class))
-            throw new IllegalStateException("Endpoint must declare @RequiresPermission or @PublicEndpoint: " + method);
+    static void validateDeclaration(HandlerMethod method, java.util.Set<String> paths) {
+        RequiresPermission permission = method.getMethodAnnotation(RequiresPermission.class);
+        boolean authenticatedOnly = method.hasMethodAnnotation(AuthenticatedOnly.class);
+        if (permission != null && permission.value().length == 0)
+            throw new IllegalStateException("@RequiresPermission must declare at least one permission: " + method);
+        if (authenticatedOnly && (!method.getBeanType().getName().equals("com.nexalink.isp.identity.api.AuthController")
+                || paths.isEmpty() || paths.stream().anyMatch(path -> !path.startsWith("/api/v1/auth/"))))
+            throw new IllegalStateException("@AuthenticatedOnly is restricted to auth lifecycle endpoints: " + method);
+        if (!method.hasMethodAnnotation(PublicEndpoint.class) && permission == null && !authenticatedOnly)
+            throw new IllegalStateException("Endpoint must declare nonempty @RequiresPermission, @AuthenticatedOnly, or @PublicEndpoint: " + method);
     }
 }

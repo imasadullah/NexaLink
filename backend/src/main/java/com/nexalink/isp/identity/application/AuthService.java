@@ -2,6 +2,7 @@ package com.nexalink.isp.identity.application;
 
 import com.nexalink.isp.identity.PasswordHasher;
 import com.nexalink.isp.identity.PasswordPolicy;
+import com.nexalink.isp.audit.AuditService;
 import com.nexalink.isp.common.api.ApiErrorResponse;
 import com.nexalink.isp.common.api.ApiValidationException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -35,12 +36,14 @@ public class AuthService {
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
     private final PasswordPolicy passwordPolicy = new PasswordPolicy();
+    private final AuditService audit;
     private final Map<Long, CachedPermissions> permissionCache = new ConcurrentHashMap<>();
 
-    public AuthService(JdbcTemplate jdbc, PasswordHasher passwords, Clock clock) {
+    public AuthService(JdbcTemplate jdbc, PasswordHasher passwords, Clock clock, AuditService audit) {
         this.jdbc = jdbc;
         this.passwords = passwords;
         this.clock = clock;
+        this.audit = audit;
     }
 
     @Transactional(noRollbackFor = AuthException.class)
@@ -121,11 +124,18 @@ public class AuthService {
         List<Long> ids = jdbc.query("SELECT id FROM user_session WHERE token_hash = ? AND ended_at IS NULL",
                 (rs, row) -> rs.getLong(1), sha256(token));
         if (!ids.isEmpty()) {
+            List<Map<String, Object>> userRows = jdbc.queryForList("SELECT u.id, u.username FROM app_user u " +
+                    "JOIN user_session s ON s.user_id=u.id WHERE s.id=?", ids.getFirst());
             jdbc.update("UPDATE user_session SET ended_at = ?, end_reason = 'LOGOUT' WHERE id = ?",
                     java.sql.Timestamp.from(now), ids.getFirst());
             jdbc.update("INSERT INTO login_history (username_attempted, user_id, result, reason, session_id, occurred_at) " +
                             "SELECT username_normalized, id, 'LOGOUT', NULL, ?, ? FROM app_user WHERE id = " +
                             "(SELECT user_id FROM user_session WHERE id = ?)", ids.getFirst(), java.sql.Timestamp.from(now), ids.getFirst());
+            if (!userRows.isEmpty()) {
+                Map<String, Object> user = userRows.getFirst();
+                audit.record(((Number) user.get("id")).longValue(), (String) user.get("username"),
+                        "LOGOUT", "APP_USER", String.valueOf(user.get("id")), "User logged out", "SUCCESS");
+            }
         }
     }
 
@@ -204,6 +214,8 @@ public class AuthService {
         jdbc.update("UPDATE user_session SET ended_at=?, end_reason='PASSWORD_CHANGED' WHERE user_id=? AND id<>? AND ended_at IS NULL",
                 java.sql.Timestamp.from(now), userId, sessionId);
         jdbc.update("UPDATE user_session SET reauth_at=NULL WHERE id=?", sessionId);
+        audit.record(userId, (String) row.get("username"), "PASSWORD_CHANGED", "APP_USER",
+                String.valueOf(userId), "User changed password", "SUCCESS");
     }
 
     @Transactional
@@ -255,6 +267,22 @@ public class AuthService {
         jdbc.update("INSERT INTO login_history (username_attempted, user_id, result, reason, session_id, occurred_at) " +
                         "VALUES (?, ?, ?, ?, ?, ?)", username.substring(0, Math.min(username.length(), 32)), userId,
                 result, reason, sessionId, java.sql.Timestamp.from(now));
+        String action = switch (result) {
+            case "SUCCESS" -> "LOGIN_SUCCESS";
+            case "LOGOUT" -> "LOGOUT";
+            case "TIMEOUT" -> "SESSION_TIMEOUT";
+            case "SUPERSEDED" -> "SESSION_SUPERSEDED";
+            default -> "LOCKOUT".equals(reason) || "LOCKED".equals(reason) ? "LOGIN_LOCKOUT" : "LOGIN_FAILURE";
+        };
+        String summary = switch (action) {
+            case "LOGIN_SUCCESS" -> "User logged in";
+            case "LOGIN_LOCKOUT" -> "Login blocked by account lockout";
+            case "SESSION_TIMEOUT" -> "User session timed out";
+            case "SESSION_SUPERSEDED" -> "User session superseded";
+            default -> "Login failed";
+        };
+        audit.record(userId, username, action, "APP_USER", userId == null ? null : String.valueOf(userId),
+                summary, "SUCCESS".equals(result) ? "SUCCESS" : "FAILURE");
     }
 
     private int systemSettingInt(String key, int defaultValue, int minimum, int maximum) {

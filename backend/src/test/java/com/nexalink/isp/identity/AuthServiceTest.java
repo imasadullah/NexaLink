@@ -2,6 +2,7 @@ package com.nexalink.isp.identity;
 
 import com.nexalink.isp.identity.application.AuthException;
 import com.nexalink.isp.identity.application.AuthService;
+import com.nexalink.isp.audit.AuditService;
 import com.nexalink.isp.common.api.ApiValidationException;
 import com.nexalink.isp.identity.api.SessionAuthenticationFilter;
 import jakarta.servlet.http.Cookie;
@@ -33,6 +34,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class AuthServiceTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired AuthService auth;
+    @Autowired AuditService audit;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
     @Autowired PasswordHasher passwords;
     @Autowired SessionAuthenticationFilter sessionFilter;
 
@@ -44,12 +47,16 @@ class AuthServiceTest {
     @AfterEach
     void cleanup() {
         if (username != null) {
+            jdbc.update("DELETE FROM audit_log WHERE username = ?", username);
             jdbc.update("DELETE FROM login_history WHERE username_attempted = ?", username);
             jdbc.update("DELETE s FROM user_session s JOIN app_user u ON u.id=s.user_id WHERE u.username_normalized=?", username);
             jdbc.update("DELETE h FROM password_history h JOIN app_user u ON u.id=h.user_id WHERE u.username_normalized=?", username);
             jdbc.update("DELETE FROM app_user WHERE username_normalized = ?", username);
         }
-        if (unknownUsername != null) jdbc.update("DELETE FROM login_history WHERE username_attempted = ?", unknownUsername);
+        if (unknownUsername != null) {
+            jdbc.update("DELETE FROM audit_log WHERE username = ?", unknownUsername);
+            jdbc.update("DELETE FROM login_history WHERE username_attempted = ?", unknownUsername);
+        }
         restoreSystemSettings();
     }
 
@@ -65,10 +72,25 @@ class AuthServiceTest {
                 "(SELECT id FROM app_user WHERE username_normalized = ?)", String.class, username));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM login_history WHERE username_attempted=? " +
                 "AND result='SUCCESS' AND session_id=?", Integer.class, username, login.profile().sessionId()));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE username=? AND action='LOGIN_SUCCESS'",
+                Integer.class, username));
         assertDoesNotThrow(() -> auth.authenticate(login.token(), false));
 
         auth.logout(login.token());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE username=? AND action='LOGOUT'",
+                Integer.class, username));
         assertThrows(AuthException.class, () -> auth.authenticate(login.token(), false));
+    }
+
+    @Test
+    void auditWritesJoinAndRollBackWithTheCallerTransaction() {
+        String marker = "audit-rollback-" + UUID.randomUUID().toString().substring(0, 8);
+        new org.springframework.transaction.support.TransactionTemplate(transactionManager)
+                .executeWithoutResult(status -> {
+                    audit.record(null, marker, "TEST_ROLLBACK", "APP_USER", null, "Synthetic test", "SUCCESS");
+                    status.setRollbackOnly();
+                });
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE username=?", Integer.class, marker));
     }
 
     @Test
@@ -82,6 +104,10 @@ class AuthServiceTest {
                 () -> auth.login(username, "wrong synthetic password", null));
         assertEquals("AUTH_ACCOUNT_LOCKED", locked.code());
         assertEquals(5, jdbc.queryForObject("SELECT COUNT(*) FROM login_history WHERE username_attempted=?", Integer.class, username));
+        assertEquals(4, jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE username=? AND action='LOGIN_FAILURE'",
+                Integer.class, username));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE username=? AND action='LOGIN_LOCKOUT'",
+                Integer.class, username));
         AuthException correctPassword = assertThrows(AuthException.class,
                 () -> auth.login(username, "Safe synthetic pass 29", null));
         assertEquals("AUTH_ACCOUNT_LOCKED", correctPassword.code());
@@ -93,7 +119,7 @@ class AuthServiceTest {
         setSystemSetting("security.lockout_max_attempts", "3");
         removeSystemSetting("security.lockout_minutes");
         MutableClock clock = new MutableClock(Instant.now());
-        AuthService clockAuth = new AuthService(jdbc, passwords, clock);
+        AuthService clockAuth = new AuthService(jdbc, passwords, clock, audit);
         int[] expectedMinutes = {15, 30, 60, 120, 240, 240};
 
         for (int expected : expectedMinutes) {
@@ -213,6 +239,8 @@ class AuthServiceTest {
         assertThrows(ApiValidationException.class,
                 () -> auth.changePassword(second.token(), "Safe synthetic pass 29", "Safe synthetic pass 29"));
         auth.changePassword(second.token(), "Safe synthetic pass 29", "New synthetic pass 48");
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE username=? AND action='PASSWORD_CHANGED'",
+                Integer.class, username));
 
         assertEquals(Boolean.FALSE, jdbc.queryForObject("SELECT must_change_password FROM app_user WHERE username_normalized=?", Boolean.class, username));
         assertEquals("PASSWORD_CHANGED", jdbc.queryForObject("SELECT end_reason FROM user_session WHERE id=?", String.class, otherSession));
