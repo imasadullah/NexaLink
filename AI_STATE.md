@@ -30,28 +30,26 @@
 
 ## 3. Status
 - Current phase: P0 Foundation.
-- Last completed task: T-002 — MySQL, Flyway V001, base tables and number allocation.
-- In progress: T-003 — common foundation (error and headers slice complete; Host/paging remain).
-- Next 3 tasks: T-003 completion, T-004, T-005 (see `docs/development-task-backlog.md`).
+- Last completed task: T-003 — backend common foundation.
+- In progress: none.
+- Next 3 tasks: T-004 identity schema and seed, T-005 login/sessions/CSRF/lockout/password rules, T-006 authorization framework (see `docs/development-task-backlog.md`).
 
 ## 4. Completed tasks
 - T-001 — Spring Boot/Angular skeleton, loopback service, local Bootstrap assets, Maven Wrapper, pinned versions and corrected DOC map; files under `backend/`, `frontend/`, `.gitignore`, `AI_PROJECT_BRIEF.md`, `docs/decision-log-errata-and-risk-register.md`.
 - T-002 — MySQL 8.4.13.1 local installation, env-based JDBC, Flyway V001 base schema, and transactional number allocation; files under `backend/src/main/`, `backend/src/test/`, `backend/pom.xml`, plus local configuration/scripts outside the repo. `./mvnw package` passed with 4 tests against real MySQL.
-- T-003 partial — exact Money, business time, phone/CNIC normalization, standard API error response and handler, correlation/security headers, and focused tests. Baseline package passed with 9 tests; full T-003 acceptance remains unfinished.
+- T-003 — exact Money, injectable Asia/Karachi BusinessTime, phone/CNIC normalization, standard API errors, correlation/security headers, loopback Host validation, and bounded/whitelisted paging parameters; common API tests. `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed with 16 tests against real MySQL.
 
 ## 5. In-progress checkpoint
-Task: T-003 — common foundation. This task is split because its acceptance scope crosses more than one small implementation slice.
-Done so far: read DOC-18 §2 and the T-003 row, DOC-13 §2, §3.1, §3.3, and DOC-11 §1–2; implemented exact Money, injectable Asia/Karachi BusinessTime, Pakistani phone/CNIC normalization, standard API error body/handler, correlation ID, API cache-control and security headers. Latest `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package`: BUILD SUCCESS, 11 tests passed against the real MySQL test schema. Implementation uses the task's own validation exception; no dependency added.
-Remaining:
-1. Implement loopback Host validation and paging helpers with focused tests.
-2. Rerun `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` after full T-003 implementation.
-3. Mark T-003 complete and advance Next 3 tasks only after all acceptance items pass.
-Uncommitted files: `AI_STATE.md`, `backend/src/main/java/com/nexalink/isp/common/api/ApiErrorResponse.java`, `ApiValidationException.java`, `ApiExceptionHandler.java`, `RequestSecurityFilter.java`, and `backend/src/test/java/com/nexalink/isp/common/api/ApiExceptionHandlerTest.java`.
-Current problem: loopback Host validation and paging helpers remain; T-003 is intentionally incomplete because its scope spans more than one small implementation slice. The MVC test slice required explicit imports for the existing Clock and new cross-cutting components. The project does not currently include Jakarta Bean Validation; custom `ApiValidationException` avoids adding a dependency.
-Exact next action: implement loopback Host validation and paging helpers with focused tests.
+Task: none; T-003 complete.
+Done: implemented and tested remaining Host/paging helpers. `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` completed successfully; 16 tests passed against real MySQL. Validation helpers use the existing `ApiValidationException`; no dependency added.
+Remaining: none for T-003.
+Uncommitted files: `AI_STATE.md`, `backend/src/main/java/com/nexalink/isp/common/api/LoopbackHostInterceptor.java`, `PagingParameters.java`, `backend/src/test/java/com/nexalink/isp/common/api/LoopbackHostInterceptorTest.java`, `PagingParametersTest.java`, and updated `backend/src/test/java/com/nexalink/isp/system/api/SystemControllerTest.java`. Earlier common foundation files are committed in `0f9346e` and `9defe8c`.
+Current problem: none. Sandbox Maven cache lock required the approved escalated retry. An initial test run failed because MockMvc omitted Host; the fixture now supplies loopback Host and verifies remote Host rejection.
+Exact next action: review and commit T-003 changes with `git add AI_STATE.md backend/src/main/java/com/nexalink/isp/common/api/LoopbackHostInterceptor.java backend/src/main/java/com/nexalink/isp/common/api/PagingParameters.java backend/src/test/java/com/nexalink/isp/common/api/LoopbackHostInterceptorTest.java backend/src/test/java/com/nexalink/isp/common/api/PagingParametersTest.java backend/src/test/java/com/nexalink/isp/system/api/SystemControllerTest.java && git commit -m "T-003: add host and paging validation"`.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied. No `.zshrc` change was needed; database variables are loaded from the external mode-600 env file.
+- T-003 uses custom validation helpers/exceptions rather than adding Bean Validation, avoiding a dependency and following the existing foundation implementation.
 
 ## 7. Open questions
 - No new T-002 questions. Q-02 (billing model), Q-03 (proof by payment method), Q-13 (receipt format) remain for their documented decision points.

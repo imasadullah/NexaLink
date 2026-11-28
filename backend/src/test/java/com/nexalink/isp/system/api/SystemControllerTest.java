@@ -21,7 +21,7 @@ class SystemControllerTest {
 
     @Test
     void pingReturnsOk() throws Exception {
-        mockMvc.perform(get("/api/v1/system/ping"))
+        mockMvc.perform(get("/api/v1/system/ping").header("Host", "localhost:8080"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("OK"))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
@@ -30,5 +30,13 @@ class SystemControllerTest {
                         .string("Cache-Control", "no-store"))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
                         .string("Content-Security-Policy", "default-src 'self'"));
+    }
+
+    @Test
+    void pingRejectsNonLoopbackHost() throws Exception {
+        mockMvc.perform(get("/api/v1/system/ping").header("Host", "example.com"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.fieldErrors[0].code").value("LOOPBACK_REQUIRED"));
     }
 }
