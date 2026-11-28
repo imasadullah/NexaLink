@@ -1,6 +1,9 @@
 package com.nexalink.isp.identity.application;
 
 import com.nexalink.isp.identity.PasswordHasher;
+import com.nexalink.isp.identity.PasswordPolicy;
+import com.nexalink.isp.common.api.ApiErrorResponse;
+import com.nexalink.isp.common.api.ApiValidationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,6 +22,7 @@ import java.util.Map;
 
 @Service
 public class AuthService {
+    private static final Duration REAUTH_WINDOW = Duration.ofMinutes(5);
     private static final int FAILURE_LIMIT = 5;
     private static final Duration IDLE_TIMEOUT = Duration.ofMinutes(10);
     private static final Duration ABSOLUTE_TIMEOUT = Duration.ofHours(12);
@@ -28,6 +32,7 @@ public class AuthService {
     private final PasswordHasher passwords;
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
+    private final PasswordPolicy passwordPolicy = new PasswordPolicy();
 
     public AuthService(JdbcTemplate jdbc, PasswordHasher passwords, Clock clock) {
         this.jdbc = jdbc;
@@ -133,6 +138,66 @@ public class AuthService {
                     java.sql.Timestamp.from(now), java.sql.Timestamp.from(idle), sessionId);
         }
         return profile(row, sessionId, idle, absolute);
+    }
+
+    @Transactional
+    public void changePassword(String token, String currentPassword, String newPassword) {
+        Instant now = clock.instant();
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT s.id AS session_id, s.user_id, u.username, u.password_hash
+                FROM user_session s JOIN app_user u ON u.id=s.user_id
+                WHERE s.token_hash=? AND s.ended_at IS NULL AND s.idle_expires_at>? AND s.absolute_expires_at>?
+                  AND u.status='ACTIVE'
+                FOR UPDATE
+                """, sha256(token), java.sql.Timestamp.from(now), java.sql.Timestamp.from(now));
+        if (rows.isEmpty()) throw AuthException.unauthenticated();
+        Map<String, Object> row = rows.getFirst();
+        long sessionId = ((Number) row.get("session_id")).longValue();
+        long userId = ((Number) row.get("user_id")).longValue();
+        String currentHash = (String) row.get("password_hash");
+        if (!passwords.matches(currentPassword, currentHash)) throw AuthException.invalidCredentials();
+        try {
+            passwordPolicy.validate(newPassword, (String) row.get("username"));
+        } catch (IllegalArgumentException exception) {
+            throw validation("newPassword", "PASSWORD_POLICY", exception.getMessage());
+        }
+        List<String> recentHashes = jdbc.query("SELECT password_hash FROM password_history WHERE user_id=? ORDER BY changed_at DESC, id DESC LIMIT 2",
+                (rs, n) -> rs.getString(1), userId);
+        recentHashes.addFirst(currentHash);
+        try {
+            passwordPolicy.validateNotReused(newPassword, recentHashes, passwords::matches);
+        } catch (IllegalArgumentException exception) {
+            throw validation("newPassword", "PASSWORD_REUSED", exception.getMessage());
+        }
+        jdbc.update("INSERT INTO password_history (user_id, password_hash, changed_at) VALUES (?, ?, ?)",
+                userId, currentHash, java.sql.Timestamp.from(now));
+        jdbc.update("DELETE FROM password_history WHERE user_id=? AND id NOT IN " +
+                "(SELECT id FROM (SELECT id FROM password_history WHERE user_id=? ORDER BY changed_at DESC, id DESC LIMIT 3) recent)", userId, userId);
+        jdbc.update("UPDATE app_user SET password_hash=?, must_change_password=FALSE, password_changed_at=?, updated_at=?, version=version+1 WHERE id=?",
+                passwords.hash(newPassword), java.sql.Timestamp.from(now), java.sql.Timestamp.from(now), userId);
+        jdbc.update("UPDATE user_session SET ended_at=?, end_reason='PASSWORD_CHANGED' WHERE user_id=? AND id<>? AND ended_at IS NULL",
+                java.sql.Timestamp.from(now), userId, sessionId);
+        jdbc.update("UPDATE user_session SET reauth_at=NULL WHERE id=?", sessionId);
+    }
+
+    @Transactional
+    public Instant reauthenticate(String token, String password) {
+        Instant now = clock.instant();
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT s.id AS session_id, u.password_hash
+                FROM user_session s JOIN app_user u ON u.id=s.user_id
+                WHERE s.token_hash=? AND s.ended_at IS NULL AND s.idle_expires_at>? AND s.absolute_expires_at>?
+                  AND u.status='ACTIVE'
+                """, sha256(token), java.sql.Timestamp.from(now), java.sql.Timestamp.from(now));
+        if (rows.isEmpty()) throw AuthException.unauthenticated();
+        Map<String, Object> row = rows.getFirst();
+        if (!passwords.matches(password, (String) row.get("password_hash"))) throw AuthException.invalidCredentials();
+        jdbc.update("UPDATE user_session SET reauth_at=? WHERE id=?", java.sql.Timestamp.from(now), row.get("session_id"));
+        return now.plus(REAUTH_WINDOW);
+    }
+
+    private static ApiValidationException validation(String field, String code, String message) {
+        return new ApiValidationException(List.of(new ApiErrorResponse.FieldError(field, code, message)));
     }
 
     private Profile profile(Map<String, Object> user, long sessionId, Instant idle, Instant absolute) {

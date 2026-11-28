@@ -2,6 +2,8 @@ package com.nexalink.isp.identity.api;
 
 import com.nexalink.isp.identity.application.AuthException;
 import com.nexalink.isp.identity.application.AuthService;
+import com.nexalink.isp.common.api.ApiErrorResponse;
+import com.nexalink.isp.common.api.ApiValidationException;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -9,6 +11,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -55,6 +58,21 @@ public class AuthController {
                 profile.idleExpiresAt(), profile.absoluteExpiresAt());
     }
 
+    @PostMapping("/change-password")
+    public void changePassword(@RequestBody ChangePasswordRequest body, HttpServletRequest request) {
+        if (body == null || body.currentPassword() == null || body.newPassword() == null) {
+            throw required("currentPassword and newPassword are required");
+        }
+        auth.changePassword(cookie(request), body.currentPassword(), body.newPassword());
+    }
+
+    @PostMapping("/reauthenticate")
+    public ReauthenticationResponse reauthenticate(@RequestBody ReauthenticationRequest body,
+                                                   HttpServletRequest request) {
+        if (body == null || body.password() == null) throw required("password is required");
+        return new ReauthenticationResponse(auth.reauthenticate(cookie(request), body.password()));
+    }
+
     private void expireCookie(HttpServletRequest request, HttpServletResponse response) {
         Cookie cookie = new Cookie(SESSION_COOKIE, "");
         cookie.setPath("/");
@@ -71,7 +89,14 @@ public class AuthController {
         return null;
     }
 
+    private static ApiValidationException required(String message) {
+        return new ApiValidationException(List.of(new ApiErrorResponse.FieldError("body", "REQUIRED", message)));
+    }
+
     public record LoginRequest(String username, String password) {}
+    public record ChangePasswordRequest(String currentPassword, String newPassword) {}
+    public record ReauthenticationRequest(String password) {}
+    public record ReauthenticationResponse(java.time.Instant validUntil) {}
     public record SessionResponse(long idleSecondsRemaining, java.time.Instant idleExpiresAt,
                                   java.time.Instant absoluteExpiresAt) {}
 }

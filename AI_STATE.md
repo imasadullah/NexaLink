@@ -39,19 +39,20 @@
 - T-002 — MySQL 8.4.13.1 local installation, env-based JDBC, Flyway V001 base schema, and transactional number allocation; files under `backend/src/main/`, `backend/src/test/`, `backend/pom.xml`, plus local configuration/scripts outside the repo. `./mvnw package` passed with 4 tests against real MySQL.
 - T-003 — exact Money, injectable Asia/Karachi BusinessTime, phone/CNIC normalization, standard API errors, correlation/security headers, loopback Host validation, and bounded/whitelisted paging parameters; common API tests. `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed with 16 tests against real MySQL.
 - T-004 — V002 identity/security schema, 6 default roles, 103 permissions and 271 role mappings; migration integration test verifies Owner, Cashier, and technician mappings. `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed with 17 tests against real MySQL.
-- T-005 (partial) — bcrypt cost-12 hashing and baseline password policy/reuse, CSRF endpoint/filter, and JDBC login/lockout/session creation/authentication/logout/me/session countdown with login-history writes; DB-backed `./mvnw package` passed with 25 tests, zero failures/errors. Password change/history, reauthentication, full TC-AUTH-001–010 coverage and remaining lifecycle events remain pending.
+- T-005 partial — password change/history and reauthentication slice; V003, auth service/controller, DB-backed tests; DB-backed `./mvnw package` passed with 27 tests against real MySQL. T-005 remains in progress.
+- T-005 partial — bcrypt cost-12 hashing, baseline password policy/reuse, CSRF endpoint/filter, and login/lockout/session creation/authentication/logout/me/session countdown; DB-backed `./mvnw package` passed with 25 tests. Remaining TC-AUTH-001–010 coverage and lifecycle events continue in checkpoint.
 
 ## 5. In-progress checkpoint
-Task: T-005 — login, sessions, CSRF, lockout, password rules (continued; current slice: login and session lifecycle).
-Done: Bcrypt cost-12 hashing, baseline password validation/reuse primitives, public CSRF token endpoint, and double-submit validation for state-changing `/api/v1/` requests are committed. Current slice now has JDBC login/lockout/session creation and invalidation, session authentication with idle/absolute timeout, login history, auth endpoints/filter, and DB-backed tests. The first compile found a return-type mismatch; corrected before the next run. Working tree was clean at session start; the prior checkpoint's uncommitted-file list was stale.
+Task: T-005 — login, sessions, CSRF, lockout, password rules (continued; current slice: password change and reauthentication).
+Done: Bcrypt cost-12 hashing, baseline password validation/reuse primitives, public CSRF token endpoint, and double-submit validation for state-changing `/api/v1/` requests are committed. Login/lockout/session creation and invalidation, idle/absolute timeout authentication, login history, auth endpoints/filter, plus password change/history and reauthentication are implemented. Current slice adds the Flyway `reauth_at` column, current plus last-two password history checks, forced-change clearing, ending other sessions on password change, five-minute reauthentication, and DB-backed tests. `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed: 27 tests, zero failures/errors, JAR built against MySQL 8.4.13.1. Working tree was clean at session start; prior checkpoint's uncommitted-file list was stale.
 Remaining:
-1. Implement password change/history, forced-change restrictions and reauthentication; complete remaining TC-AUTH-001–010 coverage.
-2. Complete session lifecycle audit/history events and verify cookie/API contracts and authentication filter behavior against DOC-06/11/13/15.
-3. Resolve documented open items where requirements are provided; update status/Next 3 tasks only when T-005 acceptance is complete.
-4. Run DB-backed package, then commit completed T-005 with a `T-005:` message.
-Uncommitted files: `AI_STATE.md`, `backend/src/main/java/com/nexalink/isp/identity/application/AuthService.java`, `backend/src/main/java/com/nexalink/isp/identity/application/AuthException.java`, `backend/src/main/java/com/nexalink/isp/identity/api/AuthController.java`, `backend/src/main/java/com/nexalink/isp/identity/api/SessionAuthenticationFilter.java`, `backend/src/main/java/com/nexalink/isp/common/api/ApiExceptionHandler.java`, `backend/src/test/java/com/nexalink/isp/identity/AuthServiceTest.java`, `backend/src/test/java/com/nexalink/isp/system/api/SystemControllerTest.java`.
+1. Complete session lifecycle audit/history events and verify cookie/API contracts and authentication filter behavior against DOC-06/11/13/15.
+2. Complete remaining TC-AUTH-001–010 automated coverage, including forced-change restrictions and session lifecycle edge cases.
+3. Keep the unspecified repeated-lockout escalation schedule as an open question; update status/Next 3 only when T-005 acceptance is complete.
+4. Commit completed T-005 with a `T-005:` message after its full acceptance suite passes.
+Uncommitted files: `AI_STATE.md`, `backend/src/main/resources/db/migration/V003__session_reauthentication.sql`, `backend/src/main/java/com/nexalink/isp/identity/application/AuthService.java`, `backend/src/main/java/com/nexalink/isp/identity/api/AuthController.java`, `backend/src/test/java/com/nexalink/isp/identity/AuthServiceTest.java`.
 Current problem: DOC-06 requires lockout duration to increase on repeats but supplies no escalation formula. Login history currently records login failures, success and logout; timeout/supersede events and audit writes are not yet implemented.
-Exact next action: implement password change/history and reauthentication, respecting the existing T-005 contracts.
+Exact next action: complete session lifecycle login-history/audit events and remaining TC-AUTH-001–010 coverage in a later T-005 slice.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied. No `.zshrc` change was needed; database variables are loaded from the external mode-600 env file.
@@ -68,8 +69,8 @@ Exact next action: implement password change/history and reauthentication, respe
 - `AI_PROJECT_BRIEF.md` — project rules and corrected actual DOC filenames.
 - `docs/development-task-backlog.md` — task scope.
 - `backend/` — Spring Boot app, profiles, ping, Maven wrapper, and common money/time/contact primitives.
-- `backend/src/main/resources/db/migration/` — Flyway schema migrations, now including T-004 identity/security schema and default role permissions; MySQL scripts/configuration and secrets are stored under `~/.local/share/nexalink/` and `~/.config/nexalink/`.
+- `backend/src/main/resources/db/migration/` — Flyway schema migrations, including T-004 identity/security schema and T-005 V003 session reauthentication timestamp; MySQL scripts/configuration and secrets are stored under `~/.local/share/nexalink/` and `~/.config/nexalink/`.
 - `backend/src/main/java/com/nexalink/isp/identity/` — password hashing/policy and in-progress T-005 login/session lifecycle.
-- `backend/src/main/java/com/nexalink/isp/identity/api/` and `application/` — T-005 CSRF, auth endpoints, session filter and JDBC authentication service; password-change and reauthentication remain pending.
+- `backend/src/main/java/com/nexalink/isp/identity/api/` and `application/` — T-005 CSRF, auth endpoints, session filter and JDBC authentication service, including password change and reauthentication.
 - `frontend/` — Angular app, lockfile, local Bootstrap assets.
 - `docs/decision-log-errata-and-risk-register.md` — decisions; D-041 version policy.
