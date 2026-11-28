@@ -30,29 +30,31 @@
 
 ## 3. Status
 - Current phase: P0 Foundation.
-- Last completed task: T-003 — backend common foundation.
+- Last completed task: T-004 — identity schema and seed.
 - In progress: none.
-- Next 3 tasks: T-004 identity schema and seed, T-005 login/sessions/CSRF/lockout/password rules, T-006 authorization framework (see `docs/development-task-backlog.md`).
+- Next 3 tasks: T-005 login/sessions/CSRF/lockout/password rules, T-006 authorization framework, T-007 audit and login history services (see `docs/development-task-backlog.md`).
 
 ## 4. Completed tasks
 - T-001 — Spring Boot/Angular skeleton, loopback service, local Bootstrap assets, Maven Wrapper, pinned versions and corrected DOC map; files under `backend/`, `frontend/`, `.gitignore`, `AI_PROJECT_BRIEF.md`, `docs/decision-log-errata-and-risk-register.md`.
 - T-002 — MySQL 8.4.13.1 local installation, env-based JDBC, Flyway V001 base schema, and transactional number allocation; files under `backend/src/main/`, `backend/src/test/`, `backend/pom.xml`, plus local configuration/scripts outside the repo. `./mvnw package` passed with 4 tests against real MySQL.
 - T-003 — exact Money, injectable Asia/Karachi BusinessTime, phone/CNIC normalization, standard API errors, correlation/security headers, loopback Host validation, and bounded/whitelisted paging parameters; common API tests. `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed with 16 tests against real MySQL.
+- T-004 — V002 identity/security schema, 6 default roles, 103 permissions and 271 role mappings; migration integration test verifies Owner, Cashier, and technician mappings. `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed with 17 tests against real MySQL.
 
 ## 5. In-progress checkpoint
-Task: none; T-003 complete.
-Done: implemented and tested remaining Host/paging helpers. `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` completed successfully; 16 tests passed against real MySQL. Validation helpers use the existing `ApiValidationException`; no dependency added.
-Remaining: none for T-003.
-Uncommitted files: `AI_STATE.md`, `backend/src/main/java/com/nexalink/isp/common/api/LoopbackHostInterceptor.java`, `PagingParameters.java`, `backend/src/test/java/com/nexalink/isp/common/api/LoopbackHostInterceptorTest.java`, `PagingParametersTest.java`, and updated `backend/src/test/java/com/nexalink/isp/system/api/SystemControllerTest.java`. Earlier common foundation files are committed in `0f9346e` and `9defe8c`.
-Current problem: none. Sandbox Maven cache lock required the approved escalated retry. An initial test run failed because MockMvc omitted Host; the fixture now supplies loopback Host and verifies remote Host rejection.
-Exact next action: review and commit T-003 changes with `git add AI_STATE.md backend/src/main/java/com/nexalink/isp/common/api/LoopbackHostInterceptor.java backend/src/main/java/com/nexalink/isp/common/api/PagingParameters.java backend/src/test/java/com/nexalink/isp/common/api/LoopbackHostInterceptorTest.java backend/src/test/java/com/nexalink/isp/common/api/PagingParametersTest.java backend/src/test/java/com/nexalink/isp/system/api/SystemControllerTest.java && git commit -m "T-003: add host and paging validation"`.
+Task: none; T-004 complete.
+Done: V002 applied to MySQL 8.4 test schema; 12 tables created, six default roles, 103 permissions and 271 mappings seeded. `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed with 17 tests, including Owner-all-permissions and role/scope spot checks.
+Remaining: none for T-004.
+Uncommitted files: `AI_STATE.md`, `backend/src/main/resources/db/migration/V002__identity_schema_and_seed.sql`, `backend/src/test/java/com/nexalink/isp/identity/IdentitySeedMigrationTest.java`.
+Current problem: none.
+Exact next action: begin T-005 in a new session.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied. No `.zshrc` change was needed; database variables are loaded from the external mode-600 env file.
 - T-003 uses custom validation helpers/exceptions rather than adding Bean Validation, avoiding a dependency and following the existing foundation implementation.
+- T-004 also consulted DOC-07 §2 for the documented `DECIMAL(14,2)` money precision example used for optional employee salary; identity-specific requirements came from the task's listed Read sections.
 
 ## 7. Open questions
-- No new T-002 questions. Q-02 (billing model), Q-03 (proof by payment method), Q-13 (receipt format) remain for their documented decision points.
+- No new T-004 questions. Q-02 (billing model), Q-03 (proof by payment method), Q-13 (receipt format) remain for their documented decision points.
 
 ## 8. Known issues
 - Angular build warning and npm audit/install-script notices from T-001 remain; no `npm audit fix` was run. Maven reported optional Flyway/Redgate metadata 401 warnings; dependency resolution and tests succeeded.
@@ -61,6 +63,6 @@ Exact next action: review and commit T-003 changes with `git add AI_STATE.md bac
 - `AI_PROJECT_BRIEF.md` — project rules and corrected actual DOC filenames.
 - `docs/development-task-backlog.md` — task scope.
 - `backend/` — Spring Boot app, profiles, ping, Maven wrapper, and common money/time/contact primitives.
-- `backend/src/main/resources/db/migration/` — Flyway schema migrations; MySQL scripts/configuration and secrets are stored under `~/.local/share/nexalink/` and `~/.config/nexalink/`.
+- `backend/src/main/resources/db/migration/` — Flyway schema migrations, now including T-004 identity/security schema and default role permissions; MySQL scripts/configuration and secrets are stored under `~/.local/share/nexalink/` and `~/.config/nexalink/`.
 - `frontend/` — Angular app, lockfile, local Bootstrap assets.
 - `docs/decision-log-errata-and-risk-register.md` — decisions; D-041 version policy.
