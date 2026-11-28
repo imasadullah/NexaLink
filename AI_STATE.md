@@ -31,20 +31,25 @@
 ## 3. Status
 - Current phase: P0 Foundation.
 - Last completed task: T-002 — MySQL, Flyway V001, base tables and number allocation.
-- In progress: none.
-- Next 3 tasks: T-003, T-004, T-005 (see `docs/development-task-backlog.md`).
+- In progress: T-003 — common foundation (data primitives slice).
+- Next 3 tasks: T-003 completion, T-004, T-005 (see `docs/development-task-backlog.md`).
 
 ## 4. Completed tasks
 - T-001 — Spring Boot/Angular skeleton, loopback service, local Bootstrap assets, Maven Wrapper, pinned versions and corrected DOC map; files under `backend/`, `frontend/`, `.gitignore`, `AI_PROJECT_BRIEF.md`, `docs/decision-log-errata-and-risk-register.md`.
 - T-002 — MySQL 8.4.13.1 local installation, env-based JDBC, Flyway V001 base schema, and transactional number allocation; files under `backend/src/main/`, `backend/src/test/`, `backend/pom.xml`, plus local configuration/scripts outside the repo. `./mvnw package` passed with 4 tests against real MySQL.
+- T-003 partial — exact Money, business time, and phone/CNIC normalization; common foundations unit tests; `./mvnw package` passed with 9 tests using the real MySQL test schema. Remaining T-003 scope is recorded below.
 
 ## 5. In-progress checkpoint
-Task: none. T-002 complete.
-Done: read DOC-18 section 2 and the T-002 row, DOC-07 §2, DOC-10 §1 and §3, DOC-13 §3.6 and §4.1, DOC-04 §12 (dependency allowance), DOC-09 §4 (number formats); implemented env-based JDBC, Flyway V001, six base tables, row-locked number allocation, and real-MySQL tests. MySQL 8.4.13.1 runs on `127.0.0.1:49480`; V001 applied successfully on empty app and test schemas. `./mvnw package`: BUILD SUCCESS, 4 tests passed.
-Remaining: none for T-002.
-Uncommitted files: see `git status`; repository changes are limited to T-002 and this handoff.
-Current problem: Maven emitted 401 metadata warnings for optional Flyway/Redgate feeds; required dependencies came from Maven Central and the package build passed.
-Exact next action: commit T-002, then start T-003 in a separate session.
+Task: T-003 — common foundation. This task is split because its full acceptance scope crosses more than one small implementation slice.
+Done so far: read DOC-18 §2 and the T-003 row, DOC-13 §2, §3.1, §3.3, DOC-11 §1–2, and DOC-09 §2.1; implemented exact Money, injectable Asia/Karachi BusinessTime, and Pakistani phone/CNIC normalization with focused tests. `set -a && . "$HOME/.config/nexalink/db.env" && set +a && ./mvnw package`: BUILD SUCCESS, 9 tests passed.
+Remaining:
+1. Implement DOC-11 error model/handler and request correlation/security headers filters.
+2. Implement loopback Host validation and paging helpers; add acceptance tests for errors and headers.
+3. Rerun `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` after full T-003 implementation.
+4. Mark T-003 complete and advance Next 3 tasks only after all acceptance items pass.
+Uncommitted files: `AI_STATE.md`, common `Money`, `BusinessTime`, `ContactNormalizer`, Clock configuration, and their unit tests.
+Current problem: HTTP error mapping, correlation/security headers, Host validation, and paging are not implemented yet; T-003 remains in progress.
+Exact next action: implement the DOC-11 error response model/handler with correlation ID support and focused API tests.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied. No `.zshrc` change was needed; database variables are loaded from the external mode-600 env file.
@@ -58,7 +63,7 @@ Exact next action: commit T-002, then start T-003 in a separate session.
 ## 9. Key file map
 - `AI_PROJECT_BRIEF.md` — project rules and corrected actual DOC filenames.
 - `docs/development-task-backlog.md` — task scope.
-- `backend/` — Spring Boot app, profiles, ping, Maven wrapper.
+- `backend/` — Spring Boot app, profiles, ping, Maven wrapper, and common money/time/contact primitives.
 - `backend/src/main/resources/db/migration/` — Flyway schema migrations; MySQL scripts/configuration and secrets are stored under `~/.local/share/nexalink/` and `~/.config/nexalink/`.
 - `frontend/` — Angular app, lockfile, local Bootstrap assets.
 - `docs/decision-log-errata-and-risk-register.md` — decisions; D-041 version policy.
