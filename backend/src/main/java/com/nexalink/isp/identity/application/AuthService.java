@@ -1,0 +1,179 @@
+package com.nexalink.isp.identity.application;
+
+import com.nexalink.isp.identity.PasswordHasher;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+@Service
+public class AuthService {
+    private static final int FAILURE_LIMIT = 5;
+    private static final Duration IDLE_TIMEOUT = Duration.ofMinutes(10);
+    private static final Duration ABSOLUTE_TIMEOUT = Duration.ofHours(12);
+    private static final String DUMMY_HASH = "$2a$12$Qw9s3YgkQtbNnRYOqV/qOeP4xBje5c.SGrcw5RdNUk7f5QxWkXWQe";
+
+    private final JdbcTemplate jdbc;
+    private final PasswordHasher passwords;
+    private final Clock clock;
+    private final SecureRandom random = new SecureRandom();
+
+    public AuthService(JdbcTemplate jdbc, PasswordHasher passwords, Clock clock) {
+        this.jdbc = jdbc;
+        this.passwords = passwords;
+        this.clock = clock;
+    }
+
+    @Transactional(noRollbackFor = AuthException.class)
+    public LoginResult login(String username, String password, String userAgent) {
+        Instant now = clock.instant();
+        String normalized = username == null ? "" : username.trim().toLowerCase(Locale.ROOT);
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT id, public_id, username, full_name, password_hash, status, must_change_password,
+                       failed_attempts, locked_until, employee_id
+                FROM app_user WHERE username_normalized = ? FOR UPDATE
+                """, normalized);
+        if (rows.isEmpty()) {
+            passwords.matches(password, DUMMY_HASH);
+            recordLogin(normalized, null, "FAILURE", "INVALID_CREDENTIALS", null, now);
+            throw AuthException.invalidCredentials();
+        }
+        Map<String, Object> user = rows.getFirst();
+        long userId = ((Number) user.get("id")).longValue();
+        Instant lockedUntil = instant(user.get("locked_until"));
+        if (lockedUntil != null && lockedUntil.isAfter(now)) {
+            recordLogin(normalized, userId, "FAILURE", "LOCKED", null, now);
+            throw AuthException.locked(lockedUntil);
+        }
+        if (!"ACTIVE".equals(user.get("status"))) {
+            recordLogin(normalized, userId, "FAILURE", "INACTIVE", null, now);
+            throw AuthException.inactive();
+        }
+        if (!passwords.matches(password, (String) user.get("password_hash"))) {
+            int failures = ((Number) user.get("failed_attempts")).intValue() + 1;
+            Instant newLock = failures >= FAILURE_LIMIT ? now.plus(Duration.ofMinutes(15)) : null;
+            jdbc.update("UPDATE app_user SET failed_attempts = ?, locked_until = ?, updated_at = ? WHERE id = ?",
+                    failures, newLock == null ? null : java.sql.Timestamp.from(newLock), java.sql.Timestamp.from(now), userId);
+            recordLogin(normalized, userId, "FAILURE", "INVALID_CREDENTIALS", null, now);
+            if (newLock != null) throw AuthException.locked(newLock);
+            throw AuthException.invalidCredentials();
+        }
+
+        jdbc.update("UPDATE user_session SET ended_at = ?, end_reason = 'SUPERSEDED' WHERE user_id = ? AND ended_at IS NULL",
+                java.sql.Timestamp.from(now), userId);
+        byte[] tokenBytes = new byte[32];
+        random.nextBytes(tokenBytes);
+        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(tokenBytes);
+        String hash = sha256(token);
+        Instant idleExpires = now.plus(IDLE_TIMEOUT);
+        Instant absoluteExpires = now.plus(ABSOLUTE_TIMEOUT);
+        jdbc.update("""
+                INSERT INTO user_session (token_hash, user_id, created_at, last_activity_at, idle_expires_at,
+                    absolute_expires_at, user_agent) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, hash, userId, java.sql.Timestamp.from(now), java.sql.Timestamp.from(now),
+                java.sql.Timestamp.from(idleExpires), java.sql.Timestamp.from(absoluteExpires),
+                userAgent == null ? null : userAgent.substring(0, Math.min(userAgent.length(), 300)));
+        Long sessionId = jdbc.queryForObject("SELECT id FROM user_session WHERE token_hash = ?", Long.class, hash);
+        jdbc.update("UPDATE app_user SET failed_attempts = 0, locked_until = NULL, last_login_at = ?, updated_at = ? WHERE id = ?",
+                java.sql.Timestamp.from(now), java.sql.Timestamp.from(now), userId);
+        recordLogin(normalized, userId, "SUCCESS", null, sessionId, now);
+        return new LoginResult(token, profile(user, sessionId, idleExpires, absoluteExpires));
+    }
+
+    @Transactional
+    public void logout(String token) {
+        if (token == null || token.isBlank()) return;
+        Instant now = clock.instant();
+        List<Long> ids = jdbc.query("SELECT id FROM user_session WHERE token_hash = ? AND ended_at IS NULL",
+                (rs, row) -> rs.getLong(1), sha256(token));
+        if (!ids.isEmpty()) {
+            jdbc.update("UPDATE user_session SET ended_at = ?, end_reason = 'LOGOUT' WHERE id = ?",
+                    java.sql.Timestamp.from(now), ids.getFirst());
+            jdbc.update("INSERT INTO login_history (username_attempted, user_id, result, reason, session_id, occurred_at) " +
+                            "SELECT username_normalized, id, 'LOGOUT', NULL, ?, ? FROM app_user WHERE id = " +
+                            "(SELECT user_id FROM user_session WHERE id = ?)", ids.getFirst(), java.sql.Timestamp.from(now), ids.getFirst());
+        }
+    }
+
+    @Transactional(noRollbackFor = AuthException.class)
+    public Profile authenticate(String token, boolean touch) {
+        if (token == null || token.isBlank()) throw AuthException.unauthenticated();
+        Instant now = clock.instant();
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT s.id AS session_id, s.user_id, s.created_at, s.last_activity_at, s.idle_expires_at,
+                       s.absolute_expires_at, u.public_id, u.username, u.full_name, u.must_change_password,
+                       u.employee_id, u.status
+                FROM user_session s JOIN app_user u ON u.id = s.user_id
+                WHERE s.token_hash = ? AND s.ended_at IS NULL
+                """, sha256(token));
+        if (rows.isEmpty()) throw AuthException.unauthenticated();
+        Map<String, Object> row = rows.getFirst();
+        Instant idle = instant(row.get("idle_expires_at"));
+        Instant absolute = instant(row.get("absolute_expires_at"));
+        long sessionId = ((Number) row.get("session_id")).longValue();
+        if (!"ACTIVE".equals(row.get("status")) || !idle.isAfter(now) || !absolute.isAfter(now)) {
+            jdbc.update("UPDATE user_session SET ended_at = ?, end_reason = ? WHERE id = ?",
+                    java.sql.Timestamp.from(now), "ACTIVE".equals(row.get("status")) ? "TIMEOUT" : "DEACTIVATED", sessionId);
+            throw AuthException.unauthenticated();
+        }
+        if (touch) {
+            idle = now.plus(IDLE_TIMEOUT);
+            jdbc.update("UPDATE user_session SET last_activity_at = ?, idle_expires_at = ? WHERE id = ?",
+                    java.sql.Timestamp.from(now), java.sql.Timestamp.from(idle), sessionId);
+        }
+        return profile(row, sessionId, idle, absolute);
+    }
+
+    private Profile profile(Map<String, Object> user, long sessionId, Instant idle, Instant absolute) {
+        long userId;
+        if (user.containsKey("user_id")) userId = ((Number) user.get("user_id")).longValue();
+        else userId = ((Number) user.get("id")).longValue();
+        List<String> roles = jdbc.query("SELECT r.name FROM user_role ur JOIN role r ON r.id=ur.role_id " +
+                "WHERE ur.user_id=? AND r.active=TRUE ORDER BY r.name", (rs, n) -> rs.getString(1), userId);
+        List<Permission> permissions = jdbc.query("SELECT DISTINCT p.code, rp.data_scope FROM user_role ur " +
+                        "JOIN role r ON r.id=ur.role_id AND r.active=TRUE JOIN role_permission rp ON rp.role_id=r.id " +
+                        "JOIN permission p ON p.id=rp.permission_id WHERE ur.user_id=? ORDER BY p.code, rp.data_scope",
+                (rs, n) -> new Permission(rs.getString(1), rs.getString(2)), userId);
+        return new Profile((String) user.get("public_id"), (String) user.get("username"),
+                (String) user.get("full_name"), user.get("employee_id") == null ? null : user.get("employee_id").toString(),
+                roles, permissions, Boolean.TRUE.equals(user.get("must_change_password")), sessionId,
+                instant(user.get("created_at")), instant(user.get("last_activity_at")), idle, absolute);
+    }
+
+    private void recordLogin(String username, Long userId, String result, String reason, Long sessionId, Instant now) {
+        jdbc.update("INSERT INTO login_history (username_attempted, user_id, result, reason, session_id, occurred_at) " +
+                        "VALUES (?, ?, ?, ?, ?, ?)", username.substring(0, Math.min(username.length(), 32)), userId,
+                result, reason, sessionId, java.sql.Timestamp.from(now));
+    }
+
+    private static Instant instant(Object value) {
+        if (value == null) return null;
+        if (value instanceof java.sql.Timestamp timestamp) return timestamp.toInstant();
+        if (value instanceof java.time.LocalDateTime dateTime) return dateTime.toInstant(java.time.ZoneOffset.UTC);
+        if (value instanceof Instant instant) return instant;
+        throw new IllegalStateException("Unsupported database timestamp type");
+    }
+
+    private static String sha256(String token) {
+        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8))); }
+        catch (Exception exception) { throw new IllegalStateException("SHA-256 unavailable", exception); }
+    }
+
+    public record LoginResult(String token, Profile profile) {}
+    public record Profile(String id, String username, String fullName, String employeeId, List<String> roles,
+                          List<Permission> permissions, boolean mustChangePassword, long sessionId,
+                          Instant createdAt, Instant lastActivityAt, Instant idleExpiresAt, Instant absoluteExpiresAt) {}
+    public record Permission(String code, String scope) {}
+    public record SessionView(Profile profile, long secondsRemaining) {}
+}

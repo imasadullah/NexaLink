@@ -14,6 +14,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import com.nexalink.isp.identity.application.AuthException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -45,6 +46,27 @@ public class ApiExceptionHandler {
     ResponseEntity<ApiErrorResponse> malformedRequest(HttpServletRequest request) {
         return response(HttpStatus.BAD_REQUEST, "MALFORMED_REQUEST", "Malformed request",
                 "The request body is invalid.", List.of(), request);
+    }
+
+    @ExceptionHandler(AuthException.class)
+    ResponseEntity<ApiErrorResponse> authentication(AuthException exception, HttpServletRequest request) {
+        HttpStatus status = switch (exception.code()) {
+            case "AUTH_INVALID_CREDENTIALS" -> HttpStatus.UNAUTHORIZED;
+            case "AUTH_ACCOUNT_LOCKED" -> HttpStatus.LOCKED;
+            case "AUTH_ACCOUNT_INACTIVE" -> HttpStatus.FORBIDDEN;
+            default -> HttpStatus.UNAUTHORIZED;
+        };
+        String detail = switch (exception.code()) {
+            case "AUTH_INVALID_CREDENTIALS" -> "Username or password incorrect.";
+            case "AUTH_ACCOUNT_LOCKED" -> "The account is temporarily locked.";
+            case "AUTH_ACCOUNT_INACTIVE" -> "The account is inactive.";
+            default -> "The session is invalid or has expired.";
+        };
+        ResponseEntity<ApiErrorResponse> result = response(status, exception.code(), "Authentication failed",
+                detail, List.of(), request);
+        if (exception.lockedUntil() == null) return result;
+        return ResponseEntity.status(status).header("X-Account-Locked-Until", exception.lockedUntil().toString())
+                .body(result.getBody());
     }
 
     @ExceptionHandler(Exception.class)
