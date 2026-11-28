@@ -19,6 +19,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class AuthService {
@@ -34,6 +35,7 @@ public class AuthService {
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
     private final PasswordPolicy passwordPolicy = new PasswordPolicy();
+    private final Map<Long, CachedPermissions> permissionCache = new ConcurrentHashMap<>();
 
     public AuthService(JdbcTemplate jdbc, PasswordHasher passwords, Clock clock) {
         this.jdbc = jdbc;
@@ -47,7 +49,7 @@ public class AuthService {
         String normalized = username == null ? "" : username.trim().toLowerCase(Locale.ROOT);
         List<Map<String, Object>> rows = jdbc.queryForList("""
                 SELECT id, public_id, username, full_name, password_hash, status, must_change_password,
-                       failed_attempts, locked_until, consecutive_lockouts, employee_id
+                       failed_attempts, locked_until, consecutive_lockouts, employee_id, role_version
                 FROM app_user WHERE username_normalized = ? FOR UPDATE
                 """, normalized);
         if (rows.isEmpty()) {
@@ -133,8 +135,8 @@ public class AuthService {
         Instant now = clock.instant();
         List<Map<String, Object>> rows = jdbc.queryForList("""
                 SELECT s.id AS session_id, s.user_id, s.created_at, s.last_activity_at, s.idle_expires_at,
-                       s.absolute_expires_at, s.ended_at, s.end_reason, u.public_id, u.username, u.full_name,
-                       u.must_change_password, u.employee_id, u.status
+                       s.absolute_expires_at, s.ended_at, s.end_reason, s.reauth_at, u.public_id, u.username, u.full_name,
+                       u.must_change_password, u.employee_id, u.status, u.role_version
                 FROM user_session s JOIN app_user u ON u.id = s.user_id
                 WHERE s.token_hash = ?
                 """, sha256(token));
@@ -230,13 +232,22 @@ public class AuthService {
         else userId = ((Number) user.get("id")).longValue();
         List<String> roles = jdbc.query("SELECT r.name FROM user_role ur JOIN role r ON r.id=ur.role_id " +
                 "WHERE ur.user_id=? AND r.active=TRUE ORDER BY r.name", (rs, n) -> rs.getString(1), userId);
-        List<Permission> permissions = jdbc.query("SELECT DISTINCT p.code, rp.data_scope FROM user_role ur " +
+        long roleVersion = ((Number) user.get("role_version")).longValue();
+        CachedPermissions cached = permissionCache.get(userId);
+        if (cached == null || cached.roleVersion() != roleVersion) {
+            List<Permission> permissions = jdbc.query("SELECT DISTINCT p.code, rp.data_scope FROM user_role ur " +
                         "JOIN role r ON r.id=ur.role_id AND r.active=TRUE JOIN role_permission rp ON rp.role_id=r.id " +
                         "JOIN permission p ON p.id=rp.permission_id WHERE ur.user_id=? ORDER BY p.code, rp.data_scope",
                 (rs, n) -> new Permission(rs.getString(1), rs.getString(2)), userId);
+            cached = new CachedPermissions(roleVersion, permissions);
+            permissionCache.put(userId, cached);
+        }
+        Instant reauthAt = instant(user.get("reauth_at"));
+        boolean recentlyAuthenticated = reauthAt != null && !reauthAt.plus(REAUTH_WINDOW).isBefore(clock.instant());
         return new Profile((String) user.get("public_id"), (String) user.get("username"),
                 (String) user.get("full_name"), user.get("employee_id") == null ? null : user.get("employee_id").toString(),
-                roles, permissions, Boolean.TRUE.equals(user.get("must_change_password")), sessionId,
+                roles, cached.permissions(), Boolean.TRUE.equals(user.get("must_change_password")), sessionId,
+                recentlyAuthenticated,
                 instant(user.get("created_at")), instant(user.get("last_activity_at")), idle, absolute);
     }
 
@@ -280,8 +291,9 @@ public class AuthService {
     }
 
     public record LoginResult(String token, Profile profile) {}
+    private record CachedPermissions(long roleVersion, List<Permission> permissions) {}
     public record Profile(String id, String username, String fullName, String employeeId, List<String> roles,
-                          List<Permission> permissions, boolean mustChangePassword, long sessionId,
+                          List<Permission> permissions, boolean mustChangePassword, long sessionId, boolean recentlyAuthenticated,
                           Instant createdAt, Instant lastActivityAt, Instant idleExpiresAt, Instant absoluteExpiresAt) {}
     public record Permission(String code, String scope) {}
     public record SessionView(Profile profile, long secondsRemaining) {}

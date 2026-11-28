@@ -32,7 +32,7 @@
 - Current phase: P0 Foundation.
 - Last completed task: T-005 — login, sessions, CSRF, lockout and password rules.
 - In progress: none.
-- Next 3 tasks: T-006 authorization framework, T-007 audit and login history services, T-008 bootstrap-admin command and recovery code (see `docs/development-task-backlog.md`).
+- Next 3 tasks: T-007 audit and login history services, T-008 bootstrap-admin command and recovery code, T-009 frontend shell and core services (see `docs/development-task-backlog.md`).
 
 ## 4. Completed tasks
 - T-001 — Spring Boot/Angular skeleton, loopback service, local Bootstrap assets, Maven Wrapper, pinned versions and corrected DOC map; files under `backend/`, `frontend/`, `.gitignore`, `AI_PROJECT_BRIEF.md`, `docs/decision-log-errata-and-risk-register.md`.
@@ -40,19 +40,22 @@
 - T-003 — exact Money, injectable Asia/Karachi BusinessTime, phone/CNIC normalization, standard API errors, correlation/security headers, loopback Host validation, and bounded/whitelisted paging parameters; common API tests. `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed with 16 tests against real MySQL.
 - T-004 — V002 identity/security schema, 6 default roles, 103 permissions and 271 role mappings; migration integration test verifies Owner, Cashier, and technician mappings. `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed with 17 tests against real MySQL.
 - T-005 — login, sessions, CSRF, lockout and password rules; V003/V004, identity auth service/controller/filter, DB-backed auth tests, DOC-10/18/19 updates. Final `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed with 32 tests against MySQL 8.4.13.1. TC-AUTH-008/010 and auth audit wiring are assigned to T-009/T-006/T-007 by E-15.
+- T-006 — permission annotations and MVC enforcement, endpoint declaration startup validation, CurrentUser scopes, recent-auth enforcement, role-version keyed permission cache, service-level grant/dependency/protected-role rules; 37 tests pass and package built against MySQL 8.4.13.1.
 
 ## 5. In-progress checkpoint
-Task: none; T-005 complete.
-Done: Backend acceptance TC-AUTH-001–007 and TC-AUTH-009 is in scope; timeout/supersede history behavior, settings-backed lockout escalation and forced-change restrictions are covered. Lockout uses `system_setting` keys with DOC-09 defaults, 15/30/60/120/240-minute escalation, cap at 240, and resets on successful login. Owner unlock reset is specified for T-010. Final full DB-backed package passed: 32 tests, zero failures/errors/skips; JAR built.
-Remaining: none for T-005. T-006 is the next task and was not started.
-Uncommitted files: `AI_STATE.md`, `docs/data-dictionary-and-erd.md`, `docs/development-task-backlog.md`, `docs/decision-log-errata-and-risk-register.md`, `backend/src/main/resources/db/migration/V004__lockout_escalation.sql`, `backend/src/main/java/com/nexalink/isp/identity/application/AuthService.java`, `backend/src/main/java/com/nexalink/isp/identity/application/AuthException.java`, `backend/src/test/java/com/nexalink/isp/identity/AuthServiceTest.java`.
-Current problem: none. Auth audit events are assigned to T-007; frontend clearing/back-navigation is assigned to T-009; re-auth enforcement is assigned to T-006.
-Exact next action: commit T-005 with `git add -A && git commit -m "T-005: add lockout escalation"`; start T-006 only in a new session.
+Task: none; T-006 complete.
+Done: Permission declarations are enforced on MVC endpoints, undeclared application endpoints fail on context refresh, current-user permission and broadest-scope helpers are available, and recent-auth checks use the session `reauth_at` value with the five-minute window. Permission cache is keyed by user and `role_version`. Grant, self-role-edit, protected-role, and permission dependency rules have pure helpers. Backend package passed: 37 tests, zero failures/errors/skips; JAR built against MySQL 8.4.13.1.
+Remaining: none for T-006. T-010 must increment `role_version` for affected users when roles change.
+Uncommitted files: `AI_STATE.md`, `backend/src/main/java/com/nexalink/isp/identity/api/AuthController.java`, `backend/src/main/java/com/nexalink/isp/identity/api/CsrfController.java`, `backend/src/main/java/com/nexalink/isp/identity/application/AuthService.java`, `backend/src/main/java/com/nexalink/isp/system/api/SystemController.java`, `backend/src/main/java/com/nexalink/isp/security/AuthorizationConfiguration.java`, `backend/src/main/java/com/nexalink/isp/security/AuthorizationRules.java`, `backend/src/main/java/com/nexalink/isp/security/CurrentUser.java`, `backend/src/main/java/com/nexalink/isp/security/EndpointDeclarationValidator.java`, `backend/src/main/java/com/nexalink/isp/security/PublicEndpoint.java`, `backend/src/main/java/com/nexalink/isp/security/RequiresPermission.java`, `backend/src/main/java/com/nexalink/isp/security/RequiresRecentAuth.java`, `backend/src/test/java/com/nexalink/isp/security/CurrentUserTest.java`.
+Current problem: none. Initial package attempts found and fixed a bean cycle, framework `/error` scan false positive, and nondeterministic dependency-list ordering. Final package passes.
+Exact next action: commit T-006 with `git add -A && git commit -m "T-006: add authorization framework"`; do not begin T-007 in this session.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied. No `.zshrc` change was needed; database variables are loaded from the external mode-600 env file.
 - T-003 uses custom validation helpers/exceptions rather than adding Bean Validation, avoiding a dependency and following the existing foundation implementation.
 - T-004 also consulted DOC-07 §2 for the documented `DECIMAL(14,2)` money precision example used for optional employee salary; identity-specific requirements came from the task's listed Read sections.
+- T-006 auth lifecycle endpoints use an empty permission declaration (authenticated session required) because the seeded catalogue has no auth-specific permission. Spring Boot's framework `BasicErrorController` is the sole scan exclusion; all application endpoints require an explicit declaration.
+- At T-006 start, `AI_STATE.md` still listed T-005 files as uncommitted although `git status` was clean and T-005 was the latest commit; corrected the checkpoint while continuing with T-006.
 
 ## 7. Open questions
 - T-005 lockout schedule and acceptance sequencing are resolved by D-042/E-15 in DOC-19. Q-02 (billing model), Q-03 (proof by payment method), Q-13 (receipt format) remain for their documented decision points.
@@ -67,5 +70,6 @@ Exact next action: commit T-005 with `git add -A && git commit -m "T-005: add lo
 - `backend/src/main/resources/db/migration/` — Flyway schema migrations, including T-004 identity/security schema, T-005 V003 session reauthentication timestamp and V004 consecutive-lockout count; MySQL scripts/configuration and secrets are stored under `~/.local/share/nexalink/` and `~/.config/nexalink/`.
 - `backend/src/main/java/com/nexalink/isp/identity/` — password hashing/policy and completed T-005 login/session lifecycle.
 - `backend/src/main/java/com/nexalink/isp/identity/api/` and `application/` — T-005 CSRF, auth endpoints, session filter and JDBC authentication service, including password change and reauthentication.
+- `backend/src/main/java/com/nexalink/isp/security/` — T-006 permission declarations/enforcement, endpoint coverage validation, current-user and role administration rules.
 - `frontend/` — Angular app, lockfile, local Bootstrap assets.
 - `docs/decision-log-errata-and-risk-register.md` — decisions; D-041 version policy.

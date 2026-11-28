@@ -12,6 +12,8 @@ import org.springframework.web.bind.annotation.*;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import com.nexalink.isp.security.PublicEndpoint;
+import com.nexalink.isp.security.RequiresPermission;
 
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -26,6 +28,7 @@ public class AuthController {
     }
 
     @PostMapping("/login")
+    @PublicEndpoint
     public AuthService.Profile login(@RequestBody LoginRequest body, HttpServletRequest request,
                                      HttpServletResponse response) {
         if (body == null || body.username() == null || body.password() == null) throw new IllegalArgumentException("username and password are required");
@@ -41,17 +44,20 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
+    @RequiresPermission
     public void logout(HttpServletRequest request, HttpServletResponse response) {
         auth.logout(cookie(request));
         expireCookie(request, response);
     }
 
     @GetMapping("/me")
+    @RequiresPermission
     public AuthService.Profile me(HttpServletRequest request) {
         return auth.authenticate(cookie(request), true);
     }
 
     @GetMapping("/session")
+    @RequiresPermission
     public SessionResponse session(HttpServletRequest request) {
         AuthService.Profile profile = auth.authenticate(cookie(request), false);
         return new SessionResponse(Math.max(0, Duration.between(clock.instant(), profile.idleExpiresAt()).toSeconds()),
@@ -59,6 +65,7 @@ public class AuthController {
     }
 
     @PostMapping("/change-password")
+    @RequiresPermission
     public void changePassword(@RequestBody ChangePasswordRequest body, HttpServletRequest request) {
         if (body == null || body.currentPassword() == null || body.newPassword() == null) {
             throw required("currentPassword and newPassword are required");
@@ -67,6 +74,7 @@ public class AuthController {
     }
 
     @PostMapping("/reauthenticate")
+    @RequiresPermission
     public ReauthenticationResponse reauthenticate(@RequestBody ReauthenticationRequest body,
                                                    HttpServletRequest request) {
         if (body == null || body.password() == null) throw required("password is required");
