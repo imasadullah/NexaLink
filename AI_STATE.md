@@ -4,9 +4,10 @@
 - Repo root: NexaLink; base Java package: `com.nexalink.isp` (T-001).
 - Runtime/build pins: Temurin JDK `21.0.13.1+2` (macOS aarch64, installed at `~/.local/share/nexalink/jdks/jdk-21.0.13.1+2`); Maven Wrapper `3.3.4`; Maven distribution `3.10.2`; Spring Boot `4.2.0`.
 - Frontend pins: Node `24.18.0`, npm `11.16.0` (already installed); Angular CLI/build `21.2.31`; Angular framework/compiler `21.2.26`; Bootstrap `5.3.9`; Bootstrap Icons `1.13.2`. Exact packages and full transitive resolution are recorded in `frontend/package-lock.json`.
-- Database pin for T-002: MySQL `8.4.13.1` (not installed yet; latest exact update in the official release notes on 2026-11-24).
+- Database pin for T-002: MySQL Community Server `8.4.13.1` (macOS 15 ARM64 compressed TAR); installed under `~/.local/share/nexalink/mysql` after checking MySQL's official download listing and release notes.
 - Official version sources: [Temurin release](https://github.com/adoptium/temurin21-binaries/releases/tag/jdk-21.0.13.1%2B2), [Adoptium support](https://adoptium.net/support), [Spring Boot releases](https://github.com/spring-projects/spring-boot/releases), [Spring Boot requirements](https://docs.spring.io/spring-boot/system-requirements.html), [Maven release history](https://maven.apache.org/docs/history.html), [Maven Wrapper releases](https://github.com/apache/maven-wrapper/releases), [Angular compatibility](https://angular.dev/reference/versions), [Angular CLI npm](https://www.npmjs.com/package/@angular/cli), [Bootstrap npm](https://www.npmjs.com/package/bootstrap), [Bootstrap Icons npm](https://www.npmjs.com/package/bootstrap-icons), [MySQL 8.4 release notes](https://dev.mysql.com/doc/relnotes/mysql/8.4/en/).
 - Temurin archive SHA-256 matched Adoptium's official sidecar: `48067f2b7c958ed104a9d8a5749be7d25220b0a356b4d2d1bcfaab3e16ad0b14`.
+- MySQL archive MD5 matched MySQL's official download page: `caf8e9207d6a99585448690cd3802599`; archive: `mysql-8.4.13.1-macos15-arm64.tar.gz`.
 - `~/.zshrc` backup: `~/.zshrc.bak-nexalink`. Added exactly:
   `export JAVA_HOME="$HOME/.local/share/nexalink/jdks/jdk-21.0.13.1+2/Contents/Home"`
   `export PATH="$JAVA_HOME/bin:$PATH"`
@@ -19,40 +20,45 @@
 - Frontend install/verify: from `frontend/`, `npm ci`, `CI=true npm run build`, `npm test -- --watch=false`. `CI=true` bypasses the Angular LMDB persistent-cache SIGABRT in this macOS sandbox.
 - Scaffold/package setup used: `npx --yes @angular/cli@21.2.31 new frontend --skip-git --package-manager npm --style css --routing --ssr=false`; `npm install --save-exact bootstrap@5.3.9 bootstrap-icons@1.13.2`; `npm install --save-exact @angular/common@21.2.26 @angular/compiler@21.2.26 @angular/core@21.2.26 @angular/forms@21.2.26 @angular/platform-browser@21.2.26 @angular/router@21.2.26 @angular/compiler-cli@21.2.26 @angular/build@21.2.31 @angular/cli@21.2.31`.
 - Backend test/package: from `backend/`, `./mvnw test` and `./mvnw package` (JDK must be on `PATH`).
+- T-002 DB-backed package command: from `backend/`, `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` (uses the real MySQL test schema).
 - Backend run: from `backend/`, `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev`; stop with Ctrl-C.
 - Local verification: `curl -i http://127.0.0.1:8080/`; `curl http://127.0.0.1:8080/api/v1/system/ping`; `lsof -nP -iTCP:8080 -sTCP:LISTEN`.
 - Frontend dev server: from `frontend/`, `npm start`.
-- Local DB (T-002): host `localhost`, port `3306`, schema and credentials configured outside the repository.
+- MySQL 8.4.13.1 local instance: port `49480` (3306 was occupied when configured), bind `127.0.0.1`; schemas `nexalink` and `nexalink_test`, each with a separate schema-scoped account. Secrets are only in `~/.config/nexalink/db.env` and `~/.config/nexalink/mysql-admin.cnf` (mode 600).
+- Start/stop MySQL: `~/.local/share/nexalink/start-mysql.sh`; `~/.local/share/nexalink/stop-mysql.sh`.
+- Load local DB variables for a shell: `set -a; . "$HOME/.config/nexalink/db.env"; set +a`.
 
 ## 3. Status
 - Current phase: P0 Foundation.
-- Last completed task: T-001 — project skeleton, local page and ping (backend/frontend builds and tests, local run, ping and loopback bind verified).
+- Last completed task: T-002 — MySQL, Flyway V001, base tables and number allocation.
 - In progress: none.
-- Next 3 tasks: T-002, T-003, T-004 (see `docs/development-task-backlog.md`).
+- Next 3 tasks: T-003, T-004, T-005 (see `docs/development-task-backlog.md`).
 
 ## 4. Completed tasks
 - T-001 — Spring Boot/Angular skeleton, loopback service, local Bootstrap assets, Maven Wrapper, pinned versions and corrected DOC map; files under `backend/`, `frontend/`, `.gitignore`, `AI_PROJECT_BRIEF.md`, `docs/decision-log-errata-and-risk-register.md`.
+- T-002 — MySQL 8.4.13.1 local installation, env-based JDBC, Flyway V001 base schema, and transactional number allocation; files under `backend/src/main/`, `backend/src/test/`, `backend/pom.xml`, plus local configuration/scripts outside the repo. `./mvnw package` passed with 4 tests against real MySQL.
 
 ## 5. In-progress checkpoint
-Task: none. T-001 complete.
-Done: app listens on `127.0.0.1:8080`; `GET /` returned 200 and NexaLink HTML; ping returned `{"status":"OK"}`; `lsof` showed `127.0.0.1:8080`. Server stopped after check.
-Remaining: none for T-001.
-Uncommitted files: see `git status`.
-Current problem: Angular production bundle is 504.22 kB, 4.22 kB above the generated 500 kB warning budget; build succeeds. `npm ci` reports 16 moderate audit findings and 5 install-script approvals pending; not changed in T-001.
-Exact next action: start T-002 only in the next session; use its DOC-18 Read column.
+Task: none. T-002 complete.
+Done: read DOC-18 section 2 and the T-002 row, DOC-07 §2, DOC-10 §1 and §3, DOC-13 §3.6 and §4.1, DOC-04 §12 (dependency allowance), DOC-09 §4 (number formats); implemented env-based JDBC, Flyway V001, six base tables, row-locked number allocation, and real-MySQL tests. MySQL 8.4.13.1 runs on `127.0.0.1:49480`; V001 applied successfully on empty app and test schemas. `./mvnw package`: BUILD SUCCESS, 4 tests passed.
+Remaining: none for T-002.
+Uncommitted files: see `git status`; repository changes are limited to T-002 and this handoff.
+Current problem: Maven emitted 401 metadata warnings for optional Flyway/Redgate feeds; required dependencies came from Maven Central and the package build passed.
+Exact next action: commit T-002, then start T-003 in a separate session.
 
 ## 6. Deviations
-- None. D-041 records exact version pinning and reviewed upgrades.
+- MySQL uses port 49480 because 3306 was occupied. No `.zshrc` change was needed; database variables are loaded from the external mode-600 env file.
 
 ## 7. Open questions
-- No T-001 questions. Q-02 (billing model), Q-03 (proof by payment method), Q-13 (receipt format) remain for their documented decision points.
+- No new T-002 questions. Q-02 (billing model), Q-03 (proof by payment method), Q-13 (receipt format) remain for their documented decision points.
 
 ## 8. Known issues
-- Build warning and npm audit/install-script notices are recorded above; no `npm audit fix` was run.
+- Angular build warning and npm audit/install-script notices from T-001 remain; no `npm audit fix` was run. Maven reported optional Flyway/Redgate metadata 401 warnings; dependency resolution and tests succeeded.
 
 ## 9. Key file map
 - `AI_PROJECT_BRIEF.md` — project rules and corrected actual DOC filenames.
 - `docs/development-task-backlog.md` — task scope.
 - `backend/` — Spring Boot app, profiles, ping, Maven wrapper.
+- `backend/src/main/resources/db/migration/` — Flyway schema migrations; MySQL scripts/configuration and secrets are stored under `~/.local/share/nexalink/` and `~/.config/nexalink/`.
 - `frontend/` — Angular app, lockfile, local Bootstrap assets.
 - `docs/decision-log-errata-and-risk-register.md` — decisions; D-041 version policy.
