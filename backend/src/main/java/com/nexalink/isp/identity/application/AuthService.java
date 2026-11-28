@@ -23,7 +23,8 @@ import java.util.Map;
 @Service
 public class AuthService {
     private static final Duration REAUTH_WINDOW = Duration.ofMinutes(5);
-    private static final int FAILURE_LIMIT = 5;
+    private static final int DEFAULT_LOCKOUT_MAX_ATTEMPTS = 5;
+    private static final int DEFAULT_LOCKOUT_MINUTES = 15;
     private static final Duration IDLE_TIMEOUT = Duration.ofMinutes(10);
     private static final Duration ABSOLUTE_TIMEOUT = Duration.ofHours(12);
     private static final String DUMMY_HASH = "$2a$12$Qw9s3YgkQtbNnRYOqV/qOeP4xBje5c.SGrcw5RdNUk7f5QxWkXWQe";
@@ -46,7 +47,7 @@ public class AuthService {
         String normalized = username == null ? "" : username.trim().toLowerCase(Locale.ROOT);
         List<Map<String, Object>> rows = jdbc.queryForList("""
                 SELECT id, public_id, username, full_name, password_hash, status, must_change_password,
-                       failed_attempts, locked_until, employee_id
+                       failed_attempts, locked_until, consecutive_lockouts, employee_id
                 FROM app_user WHERE username_normalized = ? FOR UPDATE
                 """, normalized);
         if (rows.isEmpty()) {
@@ -65,16 +66,31 @@ public class AuthService {
             recordLogin(normalized, userId, "FAILURE", "INACTIVE", null, now);
             throw AuthException.inactive();
         }
+        int failedAttempts = ((Number) user.get("failed_attempts")).intValue();
+        if (lockedUntil != null) {
+            failedAttempts = 0;
+            jdbc.update("UPDATE app_user SET failed_attempts=0, locked_until=NULL WHERE id=?", userId);
+        }
         if (!passwords.matches(password, (String) user.get("password_hash"))) {
-            int failures = ((Number) user.get("failed_attempts")).intValue() + 1;
-            Instant newLock = failures >= FAILURE_LIMIT ? now.plus(Duration.ofMinutes(15)) : null;
-            jdbc.update("UPDATE app_user SET failed_attempts = ?, locked_until = ?, updated_at = ? WHERE id = ?",
-                    failures, newLock == null ? null : java.sql.Timestamp.from(newLock), java.sql.Timestamp.from(now), userId);
-            recordLogin(normalized, userId, "FAILURE", "INVALID_CREDENTIALS", null, now);
+            int failures = failedAttempts + 1;
+            int maxAttempts = systemSettingInt("security.lockout_max_attempts", DEFAULT_LOCKOUT_MAX_ATTEMPTS, 3, 10);
+            int lockoutCount = ((Number) user.get("consecutive_lockouts")).intValue();
+            int baseMinutes = systemSettingInt("security.lockout_minutes", DEFAULT_LOCKOUT_MINUTES, 5, 120);
+            Instant newLock = failures >= maxAttempts
+                    ? now.plus(Duration.ofMinutes(lockoutDurationMinutes(baseMinutes, lockoutCount))) : null;
+            jdbc.update("UPDATE app_user SET failed_attempts=?, locked_until=?, consecutive_lockouts=consecutive_lockouts+?, updated_at=? WHERE id=?",
+                    failures, newLock == null ? null : java.sql.Timestamp.from(newLock), newLock == null ? 0 : 1,
+                    java.sql.Timestamp.from(now), userId);
+            recordLogin(normalized, userId, "FAILURE", newLock == null ? "INVALID_CREDENTIALS" : "LOCKOUT", null, now);
             if (newLock != null) throw AuthException.locked(newLock);
             throw AuthException.invalidCredentials();
         }
 
+        List<Long> supersededIds = jdbc.query("SELECT id FROM user_session WHERE user_id = ? AND ended_at IS NULL",
+                (rs, row) -> rs.getLong(1), userId);
+        for (Long supersededId : supersededIds) {
+            recordLogin(normalized, userId, "SUPERSEDED", "SUPERSEDED", supersededId, now);
+        }
         jdbc.update("UPDATE user_session SET ended_at = ?, end_reason = 'SUPERSEDED' WHERE user_id = ? AND ended_at IS NULL",
                 java.sql.Timestamp.from(now), userId);
         byte[] tokenBytes = new byte[32];
@@ -90,7 +106,7 @@ public class AuthService {
                 java.sql.Timestamp.from(idleExpires), java.sql.Timestamp.from(absoluteExpires),
                 userAgent == null ? null : userAgent.substring(0, Math.min(userAgent.length(), 300)));
         Long sessionId = jdbc.queryForObject("SELECT id FROM user_session WHERE token_hash = ?", Long.class, hash);
-        jdbc.update("UPDATE app_user SET failed_attempts = 0, locked_until = NULL, last_login_at = ?, updated_at = ? WHERE id = ?",
+        jdbc.update("UPDATE app_user SET failed_attempts=0, locked_until=NULL, consecutive_lockouts=0, last_login_at=?, updated_at=? WHERE id=?",
                 java.sql.Timestamp.from(now), java.sql.Timestamp.from(now), userId);
         recordLogin(normalized, userId, "SUCCESS", null, sessionId, now);
         return new LoginResult(token, profile(user, sessionId, idleExpires, absoluteExpires));
@@ -117,19 +133,27 @@ public class AuthService {
         Instant now = clock.instant();
         List<Map<String, Object>> rows = jdbc.queryForList("""
                 SELECT s.id AS session_id, s.user_id, s.created_at, s.last_activity_at, s.idle_expires_at,
-                       s.absolute_expires_at, u.public_id, u.username, u.full_name, u.must_change_password,
-                       u.employee_id, u.status
+                       s.absolute_expires_at, s.ended_at, s.end_reason, u.public_id, u.username, u.full_name,
+                       u.must_change_password, u.employee_id, u.status
                 FROM user_session s JOIN app_user u ON u.id = s.user_id
-                WHERE s.token_hash = ? AND s.ended_at IS NULL
+                WHERE s.token_hash = ?
                 """, sha256(token));
         if (rows.isEmpty()) throw AuthException.unauthenticated();
         Map<String, Object> row = rows.getFirst();
+        if (row.get("ended_at") != null) {
+            if ("SUPERSEDED".equals(row.get("end_reason"))) throw AuthException.superseded();
+            throw AuthException.unauthenticated();
+        }
         Instant idle = instant(row.get("idle_expires_at"));
         Instant absolute = instant(row.get("absolute_expires_at"));
         long sessionId = ((Number) row.get("session_id")).longValue();
         if (!"ACTIVE".equals(row.get("status")) || !idle.isAfter(now) || !absolute.isAfter(now)) {
             jdbc.update("UPDATE user_session SET ended_at = ?, end_reason = ? WHERE id = ?",
                     java.sql.Timestamp.from(now), "ACTIVE".equals(row.get("status")) ? "TIMEOUT" : "DEACTIVATED", sessionId);
+            if ("ACTIVE".equals(row.get("status"))) {
+                recordLogin((String) row.get("username"), ((Number) row.get("user_id")).longValue(),
+                        "TIMEOUT", "TIMEOUT", sessionId, now);
+            }
             throw AuthException.unauthenticated();
         }
         if (touch) {
@@ -220,6 +244,26 @@ public class AuthService {
         jdbc.update("INSERT INTO login_history (username_attempted, user_id, result, reason, session_id, occurred_at) " +
                         "VALUES (?, ?, ?, ?, ?, ?)", username.substring(0, Math.min(username.length(), 32)), userId,
                 result, reason, sessionId, java.sql.Timestamp.from(now));
+    }
+
+    private int systemSettingInt(String key, int defaultValue, int minimum, int maximum) {
+        List<String> values = jdbc.query("SELECT setting_value FROM system_setting WHERE setting_key=?",
+                (rs, row) -> rs.getString(1), key);
+        if (values.isEmpty()) return defaultValue;
+        try {
+            int value = Integer.parseInt(values.getFirst());
+            return value >= minimum && value <= maximum ? value : defaultValue;
+        } catch (NumberFormatException exception) {
+            return defaultValue;
+        }
+    }
+
+    private static int lockoutDurationMinutes(int baseMinutes, int consecutiveLockouts) {
+        long minutes = baseMinutes;
+        for (int lockout = 0; lockout < consecutiveLockouts && minutes < 240; lockout++) {
+            minutes = Math.min(240, minutes * 2);
+        }
+        return (int) minutes;
     }
 
     private static Instant instant(Object value) {

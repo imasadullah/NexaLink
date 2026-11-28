@@ -19,4 +19,5 @@ public final class AuthException extends RuntimeException {
     public static AuthException inactive() { return new AuthException("AUTH_ACCOUNT_INACTIVE", null); }
     public static AuthException locked(Instant until) { return new AuthException("AUTH_ACCOUNT_LOCKED", until); }
     public static AuthException unauthenticated() { return new AuthException("AUTH_SESSION_EXPIRED", null); }
+    public static AuthException superseded() { return new AuthException("AUTH_SUPERSEDED", null); }
 }

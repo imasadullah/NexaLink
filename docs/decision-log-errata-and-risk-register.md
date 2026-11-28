@@ -55,6 +55,7 @@
 | E-12 | DOC-03 FR-RCP-006 | Receipt via WhatsApp is optional/later (Could). Delivery/read status is not available in v1 (no webhook) |
 | E-13 | DOC-01 §11 Q-02 | Default billing model is accepted: one invoice per connection, calendar-month period, billing day 1, due 9 days later |
 | E-14 | DOC-05 / DOC-16 | Provisional license period before activation: 14 days [DEFAULT, Q-L1] |
+| E-15 | DOC-18 T-005–T-009 acceptance and dependency rows | Resequence auth acceptance: T-005 requires TC-AUTH-001–007 and TC-AUTH-009; TC-AUTH-008 (logout state clearing and Back navigation) belongs to T-009; TC-AUTH-010 (reauth enforcement) belongs to T-006. T-007 wires audit events for login success/failure/lockout, logout, and password change into AuthService. T-010 Owner unlock clears `failed_attempts`, `locked_until`, and `consecutive_lockouts`. |
 
 ## 3. Decision Log (additions to DOC-01 §10 and DOC-04 §11)
 
@@ -76,6 +77,7 @@
 | D-039 | Messaging after the app was offline: reminders still sent late, once, never duplicated | Proposed |
 | D-040 | Platform: Windows 10/11 primary; Linux later | Proposed (D-015) |
 | D-041 | Pin runtime, build-tool, framework, and direct dependency versions using exact manifests and committed lockfiles/wrapper configuration. Select versions from official sources at task start; upgrade pins as an explicit reviewed change and rerun builds/tests. Do not use floating `latest` versions in project configuration. | Accepted (T-001) |
+| D-042 | Lockout uses `security.lockout_max_attempts` (default 5) and `security.lockout_minutes` (default 15) from DOC-09 §5. The first lock lasts the configured base duration; each further consecutive lockout doubles it, capped at 240 minutes. Consecutive lockouts reset after successful login or Owner unlock. Owner unlock also clears failed attempts and the active lock timestamp. | Accepted (T-005) |
 
 ## 4. Open Questions (status)
 
@@ -159,3 +161,4 @@ After each task or discussion: add decisions (D-xxx), record deviations as errat
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 2026-11-18 | Documents 09–19 added. Errata E-01 – E-14 recorded |
+| 0.2 | 2026-11-29 | Added auth acceptance resequencing E-15 and lockout escalation decision D-042 |

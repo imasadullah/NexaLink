@@ -3,15 +3,28 @@ package com.nexalink.isp.identity;
 import com.nexalink.isp.identity.application.AuthException;
 import com.nexalink.isp.identity.application.AuthService;
 import com.nexalink.isp.common.api.ApiValidationException;
+import com.nexalink.isp.identity.api.SessionAuthenticationFilter;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.mock.web.MockFilterChain;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.time.Instant;
+import java.time.Clock;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -21,16 +34,23 @@ class AuthServiceTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired AuthService auth;
     @Autowired PasswordHasher passwords;
+    @Autowired SessionAuthenticationFilter sessionFilter;
 
     private String username;
+    private String unknownUsername;
+    private final Map<String, String> originalSettings = new HashMap<>();
+    private final Set<String> capturedSettings = new HashSet<>();
 
     @AfterEach
     void cleanup() {
-        if (username == null) return;
-        jdbc.update("DELETE FROM login_history WHERE username_attempted = ?", username);
-        jdbc.update("DELETE s FROM user_session s JOIN app_user u ON u.id=s.user_id WHERE u.username_normalized=?", username);
-        jdbc.update("DELETE h FROM password_history h JOIN app_user u ON u.id=h.user_id WHERE u.username_normalized=?", username);
-        jdbc.update("DELETE FROM app_user WHERE username_normalized = ?", username);
+        if (username != null) {
+            jdbc.update("DELETE FROM login_history WHERE username_attempted = ?", username);
+            jdbc.update("DELETE s FROM user_session s JOIN app_user u ON u.id=s.user_id WHERE u.username_normalized=?", username);
+            jdbc.update("DELETE h FROM password_history h JOIN app_user u ON u.id=h.user_id WHERE u.username_normalized=?", username);
+            jdbc.update("DELETE FROM app_user WHERE username_normalized = ?", username);
+        }
+        if (unknownUsername != null) jdbc.update("DELETE FROM login_history WHERE username_attempted = ?", unknownUsername);
+        restoreSystemSettings();
     }
 
     @Test
@@ -43,6 +63,8 @@ class AuthServiceTest {
                 - Instant.now().getEpochSecond(), 2);
         assertNotEquals(login.token(), jdbc.queryForObject("SELECT token_hash FROM user_session WHERE user_id = " +
                 "(SELECT id FROM app_user WHERE username_normalized = ?)", String.class, username));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM login_history WHERE username_attempted=? " +
+                "AND result='SUCCESS' AND session_id=?", Integer.class, username, login.profile().sessionId()));
         assertDoesNotThrow(() -> auth.authenticate(login.token(), false));
 
         auth.logout(login.token());
@@ -60,6 +82,120 @@ class AuthServiceTest {
                 () -> auth.login(username, "wrong synthetic password", null));
         assertEquals("AUTH_ACCOUNT_LOCKED", locked.code());
         assertEquals(5, jdbc.queryForObject("SELECT COUNT(*) FROM login_history WHERE username_attempted=?", Integer.class, username));
+        AuthException correctPassword = assertThrows(AuthException.class,
+                () -> auth.login(username, "Safe synthetic pass 29", null));
+        assertEquals("AUTH_ACCOUNT_LOCKED", correctPassword.code());
+    }
+
+    @Test
+    void lockoutEscalatesUsingConfiguredAttemptLimitAndDefaultMinutesThenSuccessResetsCount() {
+        createUser();
+        setSystemSetting("security.lockout_max_attempts", "3");
+        removeSystemSetting("security.lockout_minutes");
+        MutableClock clock = new MutableClock(Instant.now());
+        AuthService clockAuth = new AuthService(jdbc, passwords, clock);
+        int[] expectedMinutes = {15, 30, 60, 120, 240, 240};
+
+        for (int expected : expectedMinutes) {
+            AuthException lock = null;
+            for (int attempt = 1; attempt <= 3; attempt++) {
+                AuthException failure = assertThrows(AuthException.class,
+                        () -> clockAuth.login(username, "wrong synthetic password", null));
+                if (attempt < 3) assertEquals("AUTH_INVALID_CREDENTIALS", failure.code());
+                else lock = failure;
+            }
+            assertNotNull(lock);
+            assertEquals("AUTH_ACCOUNT_LOCKED", lock.code());
+            assertEquals(expected * 60L, lock.lockedUntil().getEpochSecond() - clock.instant().getEpochSecond());
+            clock.setInstant(lock.lockedUntil().plusMillis(1));
+        }
+
+        assertEquals(6, jdbc.queryForObject("SELECT consecutive_lockouts FROM app_user WHERE username_normalized=?",
+                Integer.class, username));
+        clockAuth.login(username, "Safe synthetic pass 29", "test-agent");
+        assertEquals(0, jdbc.queryForObject("SELECT consecutive_lockouts FROM app_user WHERE username_normalized=?",
+                Integer.class, username));
+        assertEquals(0, jdbc.queryForObject("SELECT failed_attempts FROM app_user WHERE username_normalized=?",
+                Integer.class, username));
+
+        setSystemSetting("security.lockout_minutes", "30");
+        AuthException configuredLock = null;
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            configuredLock = assertThrows(AuthException.class,
+                    () -> clockAuth.login(username, "wrong synthetic password", null));
+        }
+        assertEquals(30 * 60L, configuredLock.lockedUntil().getEpochSecond() - clock.instant().getEpochSecond());
+    }
+
+    @Test
+    void unknownUsernameAndWrongPasswordUseSameGenericError() {
+        unknownUsername = "auth-test-" + UUID.randomUUID().toString().substring(0, 12);
+        AuthException unknown = assertThrows(AuthException.class,
+                () -> auth.login(unknownUsername, "wrong synthetic password", null));
+        createUser();
+        AuthException wrong = assertThrows(AuthException.class,
+                () -> auth.login(username, "wrong synthetic password", null));
+
+        assertEquals("AUTH_INVALID_CREDENTIALS", unknown.code());
+        assertEquals(unknown.code(), wrong.code());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM login_history WHERE username_attempted=? " +
+                "AND result='FAILURE'", Integer.class, unknownUsername));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM login_history WHERE username_attempted=? " +
+                "AND result='FAILURE'", Integer.class, username));
+    }
+
+    @Test
+    void forcedPasswordChangeFilterBlocksOtherApiRoutesButAllowsMeAndLogout() throws Exception {
+        createUser();
+        jdbc.update("UPDATE app_user SET must_change_password=TRUE WHERE username_normalized=?", username);
+        AuthService.LoginResult login = auth.login(username, "Safe synthetic pass 29", "test-agent");
+
+        MockHttpServletRequest blocked = request("/api/v1/customers");
+        blocked.setCookies(new Cookie("NEXALINK_SESSION", login.token()));
+        MockHttpServletResponse blockedResponse = new MockHttpServletResponse();
+        MockFilterChain blockedChain = new MockFilterChain();
+        sessionFilter.doFilter(blocked, blockedResponse, blockedChain);
+        assertEquals(403, blockedResponse.getStatus());
+        assertTrue(blockedResponse.getContentAsString().contains("AUTH_PASSWORD_CHANGE_REQUIRED"));
+        assertNull(blockedChain.getRequest());
+
+        MockHttpServletRequest allowed = request("/api/v1/auth/me");
+        allowed.setCookies(new Cookie("NEXALINK_SESSION", login.token()));
+        MockFilterChain allowedChain = new MockFilterChain();
+        sessionFilter.doFilter(allowed, new MockHttpServletResponse(), allowedChain);
+        assertSame(allowed, allowedChain.getRequest());
+    }
+
+    @Test
+    void supersededSessionIsRejectedAndRecordedInLoginHistory() {
+        createUser();
+        AuthService.LoginResult first = auth.login(username, "Safe synthetic pass 29", "test-agent");
+
+        AuthService.LoginResult second = auth.login(username, "Safe synthetic pass 29", "test-agent");
+
+        AuthException rejected = assertThrows(AuthException.class, () -> auth.authenticate(first.token(), false));
+        assertEquals("AUTH_SUPERSEDED", rejected.code());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM login_history WHERE user_id=" +
+                "(SELECT id FROM app_user WHERE username_normalized=?) AND result='SUPERSEDED' AND session_id=?",
+                Integer.class, username, first.profile().sessionId()));
+        assertDoesNotThrow(() -> auth.authenticate(second.token(), false));
+    }
+
+    @Test
+    void expiredSessionIsEndedAndRecordedAsTimeout() {
+        createUser();
+        AuthService.LoginResult login = auth.login(username, "Safe synthetic pass 29", "test-agent");
+        jdbc.update("UPDATE user_session SET idle_expires_at=? WHERE id=?",
+                java.sql.Timestamp.from(Instant.now().minusSeconds(1)), login.profile().sessionId());
+
+        AuthException rejected = assertThrows(AuthException.class, () -> auth.authenticate(login.token(), false));
+
+        assertEquals("AUTH_SESSION_EXPIRED", rejected.code());
+        assertEquals("TIMEOUT", jdbc.queryForObject("SELECT end_reason FROM user_session WHERE id=?", String.class,
+                login.profile().sessionId()));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM login_history WHERE user_id=" +
+                "(SELECT id FROM app_user WHERE username_normalized=?) AND result='TIMEOUT' AND session_id=?",
+                Integer.class, username, login.profile().sessionId()));
     }
 
     @Test
@@ -106,5 +242,54 @@ class AuthServiceTest {
                 VALUES (?, ?, ?, ?, ?, 'ACTIVE', FALSE, ?, ?, ?)
                 """, UUID.randomUUID().toString(), username, username, "Synthetic Test User",
                 passwords.hash("Safe synthetic pass 29"), now, now, now);
+    }
+
+    private void setSystemSetting(String key, String value) {
+        captureSystemSetting(key);
+        int count = jdbc.queryForObject("SELECT COUNT(*) FROM system_setting WHERE setting_key=?", Integer.class, key);
+        if (count == 0) {
+            var now = java.sql.Timestamp.from(Instant.now());
+            jdbc.update("INSERT INTO system_setting (public_id, setting_key, setting_value, value_type, created_at, updated_at) " +
+                            "VALUES (?, ?, ?, 'INTEGER', ?, ?)", UUID.randomUUID().toString(), key, value, now, now);
+        } else {
+            jdbc.update("UPDATE system_setting SET setting_value=? WHERE setting_key=?", value, key);
+        }
+    }
+
+    private void removeSystemSetting(String key) {
+        captureSystemSetting(key);
+        jdbc.update("DELETE FROM system_setting WHERE setting_key=?", key);
+    }
+
+    private void captureSystemSetting(String key) {
+        if (capturedSettings.add(key)) {
+            originalSettings.put(key, jdbc.query("SELECT setting_value FROM system_setting WHERE setting_key=?",
+                    rs -> rs.next() ? rs.getString(1) : null, key));
+        }
+    }
+
+    private void restoreSystemSettings() {
+        originalSettings.forEach((key, value) -> {
+            if (value == null) jdbc.update("DELETE FROM system_setting WHERE setting_key=?", key);
+            else jdbc.update("UPDATE system_setting SET setting_value=? WHERE setting_key=?", value, key);
+        });
+    }
+
+    private static final class MutableClock extends Clock {
+        private final AtomicReference<Instant> current;
+        private MutableClock(Instant initial) { current = new AtomicReference<>(initial); }
+        @Override public ZoneId getZone() { return ZoneOffset.UTC; }
+        @Override public Clock withZone(ZoneId zone) {
+            if (!ZoneOffset.UTC.equals(zone)) throw new UnsupportedOperationException("UTC only");
+            return this;
+        }
+        @Override public Instant instant() { return current.get(); }
+        private void setInstant(Instant instant) { current.set(instant); }
+    }
+
+    private MockHttpServletRequest request(String path) {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", path);
+        request.setRequestURI(path);
+        return request;
     }
 }

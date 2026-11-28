@@ -84,7 +84,7 @@ Relationship rules not visible in the diagram: `attachment_link` points to any r
 | Table | Columns |
 |---|---|
 | **employee** (STD) | `code` V(20) U, `full_name` V(150), `phone` V(15) N, `cnic` CHAR(13) N, `address` V(300) N, `designation` V(100), `department` V(100) N, `joining_date` D, `salary` M N, `status` E (ACTIVE/INACTIVE/LEFT), `remarks` V(1000) N |
-| **app_user** (STD) | `username` V(32), `username_normalized` V(32) U, `full_name` V(100), `phone` V(15) N, `email` V(150) N, `password_hash` V(100), `status` E, `must_change_password` B(true), `failed_attempts` I(0), `locked_until` DT N, `last_login_at` DT N, `employee_id` BI N U FK→employee, `role_version` I(1) (incremented on any role/permission change affecting the user), `password_changed_at` DT |
+| **app_user** (STD) | `username` V(32), `username_normalized` V(32) U, `full_name` V(100), `phone` V(15) N, `email` V(150) N, `password_hash` V(100), `status` E, `must_change_password` B(true), `failed_attempts` I(0), `locked_until` DT N, `consecutive_lockouts` I(0) (escalation count; reset on successful login or Owner unlock), `last_login_at` DT N, `employee_id` BI N U FK→employee, `role_version` I(1) (incremented on any role/permission change affecting the user), `password_changed_at` DT |
 | **role** (STD) | `name` V(80) U, `description` V(300) N, `is_system` B(false), `is_protected` B(false) (Owner), `active` B(true) |
 | **permission** | `id`, `code` V(80) U, `area` V(40), `description` V(300). Seeded, not editable |
 | **role_permission** | `role_id` FK, `permission_id` FK, `data_scope` V(20) default ALL (ALL/ASSIGNED/OWN_CREATED). U(role_id, permission_id) |
