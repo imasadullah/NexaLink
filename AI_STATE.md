@@ -31,22 +31,26 @@
 ## 3. Status
 - Current phase: P0 Foundation.
 - Last completed task: T-004 — identity schema and seed.
-- In progress: none.
-- Next 3 tasks: T-005 login/sessions/CSRF/lockout/password rules, T-006 authorization framework, T-007 audit and login history services (see `docs/development-task-backlog.md`).
+- In progress: T-005 — login, sessions, CSRF, lockout, password rules.
+- Next 3 tasks: finish T-005 login/sessions/CSRF/lockout/password rules, T-006 authorization framework, T-007 audit and login history services (see `docs/development-task-backlog.md`).
 
 ## 4. Completed tasks
 - T-001 — Spring Boot/Angular skeleton, loopback service, local Bootstrap assets, Maven Wrapper, pinned versions and corrected DOC map; files under `backend/`, `frontend/`, `.gitignore`, `AI_PROJECT_BRIEF.md`, `docs/decision-log-errata-and-risk-register.md`.
 - T-002 — MySQL 8.4.13.1 local installation, env-based JDBC, Flyway V001 base schema, and transactional number allocation; files under `backend/src/main/`, `backend/src/test/`, `backend/pom.xml`, plus local configuration/scripts outside the repo. `./mvnw package` passed with 4 tests against real MySQL.
 - T-003 — exact Money, injectable Asia/Karachi BusinessTime, phone/CNIC normalization, standard API errors, correlation/security headers, loopback Host validation, and bounded/whitelisted paging parameters; common API tests. `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed with 16 tests against real MySQL.
 - T-004 — V002 identity/security schema, 6 default roles, 103 permissions and 271 role mappings; migration integration test verifies Owner, Cashier, and technician mappings. `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed with 17 tests against real MySQL.
+- T-005 (partial) — added bcrypt cost-12 hashing and baseline password policy/reuse validation with focused tests; `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed with 21 tests against real MySQL. Authentication/session endpoints remain in progress.
 
 ## 5. In-progress checkpoint
-Task: none; T-004 complete.
-Done: V002 applied to MySQL 8.4 test schema; 12 tables created, six default roles, 103 permissions and 271 mappings seeded. `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed with 17 tests, including Owner-all-permissions and role/scope spot checks.
-Remaining: none for T-004.
-Uncommitted files: `AI_STATE.md`, `backend/src/main/resources/db/migration/V002__identity_schema_and_seed.sql`, `backend/src/test/java/com/nexalink/isp/identity/IdentitySeedMigrationTest.java`.
-Current problem: none.
-Exact next action: begin T-005 in a new session.
+Task: T-005 — login, sessions, CSRF, lockout, password rules.
+Done: Added bcrypt cost-12 hashing and basic password validation/reuse primitives with focused tests; selected only the password-security slice because full T-005 exceeds the 5–8 file task size. `spring-security-crypto` is listed in DOC-04 §12. DB-backed `./mvnw package` passed with 21 tests, zero failures/errors.
+Remaining:
+1. Implement auth DTOs, login/logout/me/session/csrf endpoints, and server-side session/CSRF handling.
+2. Implement lockout, login history, idle/absolute expiry, superseding, forced change, and password update/history integration.
+3. Add TC-AUTH-001–010 coverage, run DB-backed package tests, update completed-task summary and next tasks.
+Uncommitted files: `AI_STATE.md`, `backend/pom.xml`, `backend/src/main/java/com/nexalink/isp/identity/PasswordHasher.java`, `backend/src/main/java/com/nexalink/isp/identity/PasswordPolicy.java`, `backend/src/test/java/com/nexalink/isp/identity/PasswordPolicyTest.java`.
+Current problem: T-005 remains incomplete; the auth/session implementation is the next coherent slice. The initial password blocklist is a small local set because the docs do not provide a canonical list; expand only when a documented source/rule is selected.
+Exact next action: implement login and server-side session lifecycle with auth DTOs/controller/service/repository, including cookie, CSRF, lockout, and login-history behavior.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied. No `.zshrc` change was needed; database variables are loaded from the external mode-600 env file.
@@ -64,5 +68,6 @@ Exact next action: begin T-005 in a new session.
 - `docs/development-task-backlog.md` — task scope.
 - `backend/` — Spring Boot app, profiles, ping, Maven wrapper, and common money/time/contact primitives.
 - `backend/src/main/resources/db/migration/` — Flyway schema migrations, now including T-004 identity/security schema and default role permissions; MySQL scripts/configuration and secrets are stored under `~/.local/share/nexalink/` and `~/.config/nexalink/`.
+- `backend/src/main/java/com/nexalink/isp/identity/` — password hashing and policy primitives for the in-progress T-005 authentication work.
 - `frontend/` — Angular app, lockfile, local Bootstrap assets.
 - `docs/decision-log-errata-and-risk-register.md` — decisions; D-041 version policy.
