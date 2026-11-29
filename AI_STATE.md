@@ -30,9 +30,9 @@
 
 ## 3. Status
 - Current phase: P0 Foundation.
-- Last completed task: T-006 — authorization framework.
-- In progress: T-007 — audit and login history services (first coherent slice implemented; query APIs and append-only database privileges remain).
-- Next 3 tasks: T-007 remaining audit/login-history query APIs and database privilege documentation, T-008 bootstrap-admin command and recovery code, T-009 frontend shell and core services (see `docs/development-task-backlog.md`).
+- Last completed task: T-007 — audit and login-history services.
+- In progress: none.
+- Next 3 tasks: T-008 bootstrap-admin command and recovery code, T-009 frontend shell and core services, T-010 user and role management API (see `docs/development-task-backlog.md`).
 
 ## 4. Completed tasks
 - T-001 — Spring Boot/Angular skeleton, loopback service, local Bootstrap assets, Maven Wrapper, pinned versions and corrected DOC map; files under `backend/`, `frontend/`, `.gitignore`, `AI_PROJECT_BRIEF.md`, `docs/decision-log-errata-and-risk-register.md`.
@@ -41,17 +41,16 @@
 - T-004 — V002 identity/security schema, 6 default roles, 103 permissions and 271 role mappings; migration integration test verifies Owner, Cashier, and technician mappings. `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed with 17 tests against real MySQL.
 - T-005 — login, sessions, CSRF, lockout and password rules; V003/V004, identity auth service/controller/filter, DB-backed auth tests, DOC-10/18/19 updates. Final `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed with 32 tests against MySQL 8.4.13.1. TC-AUTH-008/010 and auth audit wiring are assigned to T-009/T-006/T-007 by E-15.
 - T-006 — permission annotations and MVC enforcement, endpoint declaration startup validation, CurrentUser scopes, recent-auth enforcement, role-version keyed permission cache, service-level grant/dependency/protected-role rules; 37 tests pass and package built against MySQL 8.4.13.1.
+- T-007 — transaction-bound audit event writing and auth lifecycle wiring; paginated/filterable audit and login-history queries with `audit.view`; append-only MySQL grant guidance; query integration tests. `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed with 43 tests against real MySQL; JAR built.
 
 ## 5. In-progress checkpoint
-Task: T-007 — first coherent slice complete; task remains in progress.
-Done: Added transaction-bound `AuditService`; auth success/failure/lockout, logout, password change, timeout and supersede create audit rows without password data. Replaced empty `@RequiresPermission` auth declarations with restricted `@AuthenticatedOnly`; endpoint scan rejects empty permission declarations and invalid use. Backend package passed: 40 tests, zero failures/errors/skips; JAR built against MySQL 8.4.13.1. `git diff --check` passed.
+Task: T-007 — complete.
+Done: Added transaction-bound `AuditService`; auth success/failure/lockout, logout, password change, timeout and supersede create audit rows without password data. Replaced empty `@RequiresPermission` auth declarations with restricted `@AuthenticatedOnly`. Added paginated audit and login-history query endpoints guarded by `audit.view`, with username/action/result/time filters and response DTOs.
 Remaining:
-1. Add paginated audit and login-history query APIs with filters and `audit.view` enforcement.
-2. Document and enforce append-only audit database account privileges.
-3. Add query/API permission tests and rerun the backend package.
-Uncommitted files: `AI_STATE.md`, `backend/src/main/java/com/nexalink/isp/audit/AuditService.java`, `backend/src/main/java/com/nexalink/isp/identity/api/AuthController.java`, `backend/src/main/java/com/nexalink/isp/identity/application/AuthService.java`, `backend/src/main/java/com/nexalink/isp/security/AuthenticatedOnly.java`, `backend/src/main/java/com/nexalink/isp/security/AuthorizationConfiguration.java`, `backend/src/main/java/com/nexalink/isp/security/EndpointDeclarationValidator.java`, `backend/src/test/java/com/nexalink/isp/identity/AuthServiceTest.java`, `backend/src/test/java/com/nexalink/isp/security/CurrentUserTest.java`.
-Current problem: T-007 is split because query APIs, permission tests, and DB privilege handling exceed the first coherent slice. No runtime/build problem remains.
-Exact next action: continue T-007 by implementing paginated audit/login-history queries and `audit.view` endpoints, then finish the DB append-only privilege documentation and tests.
+1. None for T-007.
+Uncommitted files: none; T-007 changes are committed and the worktree is clean.
+Current problem: none. `./mvnw package` passed with 43 tests and built the JAR. DOC-03 §3.23 resolves to `docs/software-requirements-specification.md`; AI_PROJECT_BRIEF.md §7 and DOC-18's T-007 Read entry already pointed to the correct file and were left unchanged.
+Exact next action: none; T-007 is complete.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied. No `.zshrc` change was needed; database variables are loaded from the external mode-600 env file.
@@ -74,6 +73,6 @@ Exact next action: continue T-007 by implementing paginated audit/login-history 
 - `backend/src/main/java/com/nexalink/isp/identity/` — password hashing/policy and completed T-005 login/session lifecycle.
 - `backend/src/main/java/com/nexalink/isp/identity/api/` and `application/` — T-005 CSRF, auth endpoints, session filter and JDBC authentication service, including password change and reauthentication.
 - `backend/src/main/java/com/nexalink/isp/security/` — T-006 permission declarations/enforcement, endpoint coverage validation, current-user and role administration rules.
-- `backend/src/main/java/com/nexalink/isp/audit/AuditService.java` — T-007 append-only audit writer; query APIs and DB privileges remain.
+- `backend/src/main/java/com/nexalink/isp/audit/` — T-007 append-only audit writer and DTO-based audit/login-history queries; runtime append-only grant guidance is in DOC-13 §3.4.
 - `frontend/` — Angular app, lockfile, local Bootstrap assets.
 - `docs/decision-log-errata-and-risk-register.md` — decisions; D-041 version policy.

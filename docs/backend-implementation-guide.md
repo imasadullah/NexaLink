@@ -100,6 +100,8 @@ Rules:
 ### 3.4 Audit
 `AuditService.record(action, entityType, entityId, summary, details)` writes into `audit_log` **inside the caller's transaction**. Actions are constants (for example `PAYMENT_CREATED`, `PAYMENT_REVERSED`, `USER_ROLE_CHANGED`). Details contain old/new values for changes (no passwords, no full CNIC; mask to last 4 digits).
 
+The runtime MySQL account must have `SELECT, INSERT` on `audit_log` and `login_history`, with no `UPDATE` or `DELETE` on either table. Do not grant blanket schema-level write privileges, because MySQL's additive grants would bypass table-level restrictions; provision required writes on application tables individually. Keep schema-owner/migration credentials separate from the runtime account. The same `audit.view` permission protects both paginated query endpoints.
+
 ### 3.5 Configuration
 - `application.yml` defaults. Environment file in the data folder overrides (ports, data root, database URL).
 - Secrets (database password, app encryption key) read from protected files, never from the repository.

@@ -52,6 +52,23 @@ class CurrentUserTest {
     }
     static class AuthenticatedController { @AuthenticatedOnly public void route() {} }
 
+    @Test void auditQueryEndpointsRequireAuditViewPermission() throws Exception {
+        var controller = new com.nexalink.isp.audit.AuditQueryController(null);
+        var audit = new org.springframework.web.method.HandlerMethod(controller,
+                controller.getClass().getMethod("audit", int.class, int.class, String.class, String.class,
+                        String.class, java.time.Instant.class, java.time.Instant.class));
+        var login = new org.springframework.web.method.HandlerMethod(controller,
+                controller.getClass().getMethod("loginHistory", int.class, int.class, String.class,
+                        String.class, java.time.Instant.class, java.time.Instant.class));
+        assertArrayEquals(new String[]{"audit.view"}, audit.getMethodAnnotation(RequiresPermission.class).value());
+        assertArrayEquals(new String[]{"audit.view"}, login.getMethodAnnotation(RequiresPermission.class).value());
+        var request = new org.springframework.mock.web.MockHttpServletRequest();
+        request.setAttribute(com.nexalink.isp.identity.api.SessionAuthenticationFilter.CURRENT_PROFILE,
+                profile(List.of(new AuthService.Permission("audit.view", "ALL"))));
+        assertTrue(new AuthorizationConfiguration.AuthorizationInterceptor().preHandle(request,
+                new org.springframework.mock.web.MockHttpServletResponse(), audit));
+    }
+
     @Test void recentAuthAnnotationDeniesStaleSession() throws Exception {
         org.springframework.web.method.HandlerMethod method = new org.springframework.web.method.HandlerMethod(
                 new SensitiveController(), SensitiveController.class.getMethod("route"));
