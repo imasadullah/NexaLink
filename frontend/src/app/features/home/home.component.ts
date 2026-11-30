@@ -1,17 +1,11 @@
-import { Component, inject } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { AuthService } from '../../core/auth.service';
+import { Component } from '@angular/core';
 
 @Component({
   standalone: true,
-  imports: [RouterLink],
-  template: `<main class="container py-5">
-    <header class="d-flex justify-content-between align-items-center mb-5">
-      <div><p class="text-primary text-uppercase small fw-semibold mb-1">NexaLink</p><h1 class="h3 mb-0">ISP Operations &amp; Management</h1></div>
-      <div class="text-end"><span class="d-block">{{ auth.profile()?.fullName }}</span><a routerLink="/logout">Sign out</a></div>
-    </header>
-    @if (auth.profile()?.mustChangePassword) { <p class="alert alert-warning">You must change your password before continuing.</p> }
-    <p class="text-body-secondary">Your local workspace is ready.</p>
-  </main>`
+  template: `<section aria-labelledby="dashboard-title">
+    <p class="text-primary text-uppercase small fw-semibold mb-1">Workspace</p>
+    <h1 id="dashboard-title" class="h3 mb-3">Dashboard</h1>
+    <div class="card"><div class="card-body"><p class="text-body-secondary mb-0">Your local workspace is ready.</p></div></div>
+  </section>`
 })
-export class HomeComponent { readonly auth = inject(AuthService); }
+export class HomeComponent {}

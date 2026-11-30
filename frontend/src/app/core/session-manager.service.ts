@@ -12,7 +12,7 @@ interface SessionStatus {
 
 const API = '/api/v1/auth';
 const POLL_INTERVAL_MS = 15_000;
-const WARNING_WINDOW_SECONDS = 120;
+const WARNING_WINDOW_SECONDS = 60;
 
 @Injectable({ providedIn: 'root' })
 export class SessionManager {
