@@ -1,10 +1,24 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
 import { App } from './app';
+import { routes } from './app.routes';
+import { AuthService } from './core/auth.service';
+import { AuthProfile } from './core/auth.models';
 
 describe('App', () => {
+  const forcedProfile = {
+    id: 'fake-user', username: 'owner', fullName: 'Test Owner', employeeId: null,
+    roles: ['Owner'], permissions: [], mustChangePassword: true, sessionId: 1,
+    recentlyAuthenticated: false, createdAt: '', lastActivityAt: '', idleExpiresAt: '', absoluteExpiresAt: ''
+  } as AuthProfile;
+
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [App],
+      providers: [provideRouter(routes), {
+        provide: AuthService,
+        useValue: { initialize: async () => forcedProfile, hasPermission: () => false }
+      }]
     }).compileComponents();
   });
 
@@ -14,10 +28,16 @@ describe('App', () => {
     expect(app).toBeTruthy();
   });
 
-  it('should render the NexaLink home page', async () => {
+  it('renders the routed application shell', async () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('h1')?.textContent).toContain('ISP Operations');
+    expect(compiled.querySelector('router-outlet')).toBeTruthy();
+  });
+
+  it('redirects a forced password change session when login is entered directly', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/login');
+    expect(router.url).toBe('/change-password');
   });
 });

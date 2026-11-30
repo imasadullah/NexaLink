@@ -31,8 +31,8 @@
 ## 3. Status
 - Current phase: P0 Foundation.
 - Last completed task: T-008 — bootstrap-admin command and command-mode startup acceptance (E-17).
-- In progress: none.
-- Next 3 tasks: T-009 frontend shell and core services, T-010 user and role management API, T-011 user and role management UI and profile (per the one-off T-008 instruction; see `docs/development-task-backlog.md`).
+- In progress: T-009 — frontend shell and core services.
+- Next 3 tasks: T-009 frontend shell and core services, T-010 user and role management API, T-011 user and role management UI and profile.
 
 ## 4. Completed tasks
 - T-001 — Spring Boot/Angular skeleton, loopback service, local Bootstrap assets, Maven Wrapper, pinned versions and corrected DOC map; files under `backend/`, `frontend/`, `.gitignore`, `AI_PROJECT_BRIEF.md`, `docs/decision-log-errata-and-risk-register.md`.
@@ -46,12 +46,16 @@
 - T-008 E-17 acceptance follow-up — web-only controllers, filters, interceptors, exception advice, endpoint scan, security headers, and loopback Host validation load only in servlet mode; full no-web startup test and web-mode undeclared-endpoint scan test added. DOC-18 requires command-mode startup; DOC-19 records E-17. DB-backed package passed with 46 tests and built the JAR against `nexalink_test`; no bootstrap provisioning was run.
 
 ## 5. In-progress checkpoint
-Task: T-008 — command-mode startup acceptance follow-up (complete).
-Done: Servlet-only startup components are conditional; command-mode app creation is directly covered. A full application context starts without a web server, mapping infrastructure, web-only filters/controllers/interceptors/advice, or scheduler. Web-mode startup scan still rejects an endpoint without a declaration. DOC-18 acceptance and DOC-19 E-17 are updated. `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed: 46 tests, zero failures/errors, JAR built against `nexalink_test`; `git diff --check` passed.
-Remaining: none for this task.
-Uncommitted files: `AI_STATE.md`, `backend/src/main/java/com/nexalink/isp/IspApplication.java`, the web-only backend controller/filter/interceptor/advice and validator classes, `backend/src/test/java/com/nexalink/isp/BootstrapCommandApplicationTest.java`, `backend/src/test/java/com/nexalink/isp/security/EndpointDeclarationWebScanTest.java`, `docs/development-task-backlog.md`, and `docs/decision-log-errata-and-risk-register.md`.
-Current problem: none. The command-mode startup test configures the same `WebApplicationType.NONE` path selected for `bootstrap-admin` but does not pass the provisioning argument, so it cannot alter application data. Bootstrap was not run against the development database.
-Exact next action: review and commit this T-008 acceptance follow-up; do not start T-009 in this session.
+Task: T-009 — frontend shell and core services (in progress).
+Done so far: Added in-memory auth profile models/service, CSRF interceptor that attaches the token to every state-changing request and refreshes/retries once after `CSRF_INVALID`, auth error handling for session expiry/forced password change, permission lookup, route guard that blocks direct navigation during forced password change, login/password-change/logout routes, and working auth/home pages. Login backend errors use the same generic message for wrong password and unknown user (`AUTH_INVALID_CREDENTIALS`, confirmed in backend service/advice). No browser storage is used.
+Remaining:
+1. Add session warning using backend-returned idle/absolute limits, shared state clearing, and history handling.
+2. Add shell/navigation, permission directive, toast/confirm and requested shared components.
+3. Complete shell/shared components, then run manual login/logout against the real backend and finish T-009; do not start T-010.
+Verification so far: `npm test -- --watch=false` passed (3 tests); `CI=true npm run build` succeeded with an initial bundle budget warning (587.15 kB versus 500 kB); `git diff --check` passed. Manual real-backend login/logout has not yet been run.
+Uncommitted files: `AI_STATE.md`, `frontend/src/app/{app.config.ts,app.routes.ts,app.html,app.ts,app.spec.ts}`, files under `frontend/src/app/{core/,features/auth/,features/home/}`, and regenerated `backend/src/main/resources/static/` assets.
+Current problem: T-009 spans more than one coherent slice; this checkpoint covers auth routes/core and basic home. Remaining dynamic session warning, state clearing/history behavior, full shell/navigation and shared components are pending.
+Exact next action: implement dynamic session management and clear-state/history behavior using server-provided expiry timestamps; do not start T-010.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied. No `.zshrc` change was needed; database variables are loaded from the external mode-600 env file.
@@ -68,6 +72,7 @@ Exact next action: review and commit this T-008 acceptance follow-up; do not sta
 
 ## 8. Known issues
 - Angular build warning and npm audit/install-script notices from T-001 remain; no `npm audit fix` was run. Maven reported optional Flyway/Redgate metadata 401 warnings; dependency resolution and tests succeeded.
+- T-009 partial build remains above the configured initial-bundle warning budget (587.15 kB / 500 kB); the build completed successfully.
 
 ## 9. Key file map
 - `AI_PROJECT_BRIEF.md` — project rules and corrected actual DOC filenames.
