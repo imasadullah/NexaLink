@@ -35,7 +35,7 @@
 - Next 3 tasks: T-009 frontend shell and core services, T-010 user and role management API, T-011 user and role management UI and profile.
 
 ## 4. Completed tasks
-- T-009 partial — auth/core services, authenticated shell, permission directive, 60-second session warning, accessible toast and confirm hosts/services. Added toast dismissal and confirmation result tests. Frontend build/tests pass; initial bundle warning remains. Files under `frontend/src/app/` and regenerated `backend/src/main/resources/static/browser/`. Commands: `CI=true npm run build`, `npm test -- --watch=false`.
+- T-009 partial — auth/core services, authenticated shell, permission directive, 60-second session warning, accessible toast/confirm and shared field/status/empty/loading components. Component spec added; frontend tests pass (7 tests), build succeeds with initial bundle warning. Files under `frontend/src/app/`; generated browser bundle is ignored. Commands: `CI=true npm run build`, `npm test -- --watch=false`.
 - T-001 — Spring Boot/Angular skeleton, loopback service, local Bootstrap assets, Maven Wrapper, pinned versions and corrected DOC map; files under `backend/`, `frontend/`, `.gitignore`, `AI_PROJECT_BRIEF.md`, `docs/decision-log-errata-and-risk-register.md`.
 - T-002 — MySQL 8.4.13.1 local installation, env-based JDBC, Flyway V001 base schema, and transactional number allocation; files under `backend/src/main/`, `backend/src/test/`, `backend/pom.xml`, plus local configuration/scripts outside the repo. `./mvnw package` passed with 4 tests against real MySQL.
 - T-003 — exact Money, injectable Asia/Karachi BusinessTime, phone/CNIC normalization, standard API errors, correlation/security headers, loopback Host validation, and bounded/whitelisted paging parameters; common API tests. `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed with 16 tests against real MySQL.
@@ -48,14 +48,14 @@
 
 ## 5. In-progress checkpoint
 Task: T-009 — frontend shell and core services (in progress).
-Done so far: Added in-memory auth profile models/service, CSRF interceptor that attaches the token to every state-changing request and refreshes/retries once after `CSRF_INVALID`, auth error handling for session expiry/forced password change, permission lookup/directive, route guard that blocks direct navigation during forced password change, login/password-change/logout routes, authenticated sidebar/topbar shell, session warning (DOC-14 §4.1's 60 seconds), and accessible toast/confirm hosts and services. Login backend errors use the same generic message for wrong password and unknown user (`AUTH_INVALID_CREDENTIALS`, confirmed in backend service/advice). No browser storage or Bootstrap JavaScript is used.
+Done so far: Added in-memory auth profile models/service, CSRF interceptor that attaches the token to every state-changing request and refreshes/retries once after `CSRF_INVALID`, auth error handling for session expiry/forced password change, permission lookup/directive, route guard that blocks direct navigation during forced password change, login/password-change/logout routes, authenticated sidebar/topbar shell, session warning (DOC-14 §4.1's 60 seconds), and accessible toast/confirm hosts and services. Added standalone FormField, StatusBadge, EmptyState, and LoadingState components and a focused spec. Login backend errors use the same generic message for wrong password and unknown user (`AUTH_INVALID_CREDENTIALS`, confirmed in backend service/advice). No browser storage or Bootstrap JavaScript is used.
 Remaining:
-1. Add FormField, DataTable, Pagination, StatusBadge, EmptyState, LoadingState, Modal, Tabs, and Dropdown shared components.
+1. Add DataTable, Pagination, Modal, Tabs, and Dropdown shared components. The backlog's 5–8-file slice rule split the component work; this slice contains four components and one shared spec.
 2. Run manual login/logout against the real backend; verify warning/continue/expiry and Back behavior, then finish T-009. Do not start T-010.
-Verification so far: `CI=true npm run build` succeeded (617.38 kB versus 500 kB warning); `npm test -- --watch=false` passed (5 tests); backend `./mvnw package` passed (46 tests, real MySQL test schema); `git diff --check` passed. Manual backend acceptance remains outstanding.
-Uncommitted files: `AI_STATE.md`; toast/confirm source and app spec/shell under `frontend/src/app/`; regenerated/deleted content-hashed files under `backend/src/main/resources/static/browser/` from the successful frontend build.
-Current problem: T-009 remains incomplete; nine shared components and manual backend acceptance are pending. DOC-14 §4.1 specifies a 60-second warning lead time.
-Exact next action: implement the nine remaining shared components in a bounded slice, then start the local backend and complete manual login/logout, timeout and Back checks; do not start T-010.
+Verification so far: `CI=true npm run build` succeeded (617.38 kB versus 500 kB warning); `npm test -- --watch=false` passed (7 tests); backend `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed (46 tests, real MySQL test schema); `git diff --check` passed. Manual backend acceptance remains outstanding.
+Uncommitted files: `AI_STATE.md`; `frontend/src/app/shared/{empty-state,form-field,loading-state,status-badge}.component.ts`; `frontend/src/app/shared/shared-components.spec.ts`.
+Current problem: T-009 remains incomplete; five shared components and manual backend acceptance are pending. DOC-14 §4.1 specifies a 60-second warning lead time.
+Exact next action: implement the remaining five shared components within the next bounded slice, then start the local backend and complete manual login/logout, timeout and Back checks; do not start T-010.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied. No `.zshrc` change was needed; database variables are loaded from the external mode-600 env file.
