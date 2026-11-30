@@ -1,1 +1,13 @@
 <router-outlet />
+@if (session.warningVisible()) {
+  <div class="session-backdrop" role="presentation">
+    <section class="session-warning" role="alertdialog" aria-modal="true" aria-labelledby="session-title" aria-describedby="session-description">
+      <h2 id="session-title" class="h5">Your session is about to expire</h2>
+      <p id="session-description">You will be signed out in {{ session.secondsRemaining() }} seconds. Continue to keep working. Any unsaved changes will be discarded if your session expires.</p>
+      <div class="d-flex justify-content-end gap-2">
+        <button class="btn btn-outline-secondary" type="button" (click)="session.expire()">Sign out</button>
+        <button class="btn btn-primary" type="button" [disabled]="session.busy()" (click)="session.continueSession()">{{ session.busy() ? 'Continuing…' : 'Continue session' }}</button>
+      </div>
+    </section>
+  </div>
+}

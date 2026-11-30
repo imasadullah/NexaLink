@@ -1,0 +1,17 @@
+.session-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1080;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(0 0 0 / 45%);
+}
+
+.session-warning {
+  width: min(100%, 32rem);
+  padding: 1.5rem;
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 20%);
+}

@@ -10,7 +10,7 @@ export const errorInterceptor: HttpInterceptorFn = (request, next) => {
   return next(request).pipe(catchError((error: unknown) => {
     if (error instanceof HttpErrorResponse && error.status === 401 && !request.url.endsWith('/auth/login')) {
       auth.clear();
-      void router.navigateByUrl('/login');
+      void router.navigateByUrl('/login', { replaceUrl: true });
     }
     if (error instanceof HttpErrorResponse && error.status === 403 && error.error?.errorCode === 'AUTH_PASSWORD_CHANGE_REQUIRED') {
       void router.navigateByUrl('/change-password');

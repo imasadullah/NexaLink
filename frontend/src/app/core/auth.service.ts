@@ -2,6 +2,7 @@ import { Injectable, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { AuthProfile } from './auth.models';
+import { ClearStateService } from './clear-state.service';
 
 const API = '/api/v1/auth';
 
@@ -11,7 +12,7 @@ export class AuthService {
   private loaded = false;
   private loading?: Promise<AuthProfile | null>;
 
-  constructor(private readonly http: HttpClient) {}
+  constructor(private readonly http: HttpClient, private readonly clearState: ClearStateService) {}
 
   async initialize(): Promise<AuthProfile | null> {
     if (this.loaded) return this.profile();
@@ -37,14 +38,27 @@ export class AuthService {
 
   async logout(): Promise<void> {
     try { await firstValueFrom(this.http.post<void>(`${API}/logout`, {})); }
-    finally { this.setProfile(null); }
+    finally { this.endLocalSession(); }
+  }
+
+  async endSession(): Promise<void> {
+    try { await firstValueFrom(this.http.post<void>(`${API}/logout`, {})); }
+    catch { /* The server may already have expired the session. */ }
+    finally { this.endLocalSession(); }
   }
 
   hasPermission(code: string): boolean {
     return this.profile()?.permissions.some(grant => grant.code === code) ?? false;
   }
 
-  clear(): void { this.setProfile(null); }
+  accept(profile: AuthProfile): void { this.setProfile(profile); }
+
+  clear(): void { this.endLocalSession(); }
+
+  private endLocalSession(): void {
+    this.setProfile(null);
+    this.clearState.clear();
+  }
 
   private setProfile(profile: AuthProfile | null): void {
     this.profile.set(profile);

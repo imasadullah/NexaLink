@@ -4,6 +4,7 @@ import { App } from './app';
 import { routes } from './app.routes';
 import { AuthService } from './core/auth.service';
 import { AuthProfile } from './core/auth.models';
+import { SessionManager } from './core/session-manager.service';
 
 describe('App', () => {
   const forcedProfile = {
@@ -18,6 +19,10 @@ describe('App', () => {
       providers: [provideRouter(routes), {
         provide: AuthService,
         useValue: { initialize: async () => forcedProfile, hasPermission: () => false }
+      }, {
+        provide: SessionManager,
+        useValue: { start: () => undefined, warningVisible: () => false, secondsRemaining: () => 0, busy: () => false,
+          expire: async () => undefined, continueSession: async () => undefined }
       }]
     }).compileComponents();
   });
