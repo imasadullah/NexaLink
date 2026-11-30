@@ -57,6 +57,7 @@
 | E-14 | DOC-05 / DOC-16 | Provisional license period before activation: 14 days [DEFAULT, Q-L1] |
 | E-15 | DOC-18 T-005–T-009 acceptance and dependency rows | Resequence auth acceptance: T-005 requires TC-AUTH-001–007 and TC-AUTH-009; TC-AUTH-008 (logout state clearing and Back navigation) belongs to T-009; TC-AUTH-010 (reauth enforcement) belongs to T-006. T-007 wires audit events for login success/failure/lockout, logout, and password change into AuthService. T-010 Owner unlock clears `failed_attempts`, `locked_until`, and `consecutive_lockouts`. |
 | E-16 | DOC-09 §7.2–7.5; DOC-18 T-008, T-013, T-020, T-041 | T-013 owns Flyway migrations/seeds for `payment_method` (§7.2) and charge types (§7.3); T-020 owns the `attachment_category` table/seeds (§7.5); T-041 owns the `complaint_category` table/seeds (§7.4). Units PIECE, METER, VISIT and item categories are fixed code enums. Reference seeds use Flyway, not bootstrap, so replacement-laptop restores retain them. T-008 seeds only existing tables: all number sequences (§4), all default settings (§5) in their existing settings tables, business timezone/currency/deployment ID/initialized time, and business, Owner, recovery code and audit. Seeds are idempotent and never overwrite existing rows. |
+| E-17 | DOC-18 T-008; bootstrap command startup | Acceptance tested the bootstrap service but not command-mode application startup, so web-only beans requiring `RequestMappingHandlerMapping` prevented the no-web command context from starting. Load web controllers, filters, interceptors, exception advice, security headers, loopback Host validation and endpoint declaration scan only in servlet web applications. Preserve the endpoint scan's startup failure for undeclared endpoints in web mode; T-008 acceptance includes starting in command mode without a web server or scheduled jobs. |
 
 ## 3. Decision Log (additions to DOC-01 §10 and DOC-04 §11)
 
@@ -164,3 +165,4 @@ After each task or discussion: add decisions (D-xxx), record deviations as errat
 | 0.1 | 2026-11-18 | Documents 09–19 added. Errata E-01 – E-14 recorded |
 | 0.2 | 2026-11-29 | Added auth acceptance resequencing E-15 and lockout escalation decision D-042 |
 | 0.3 | 2026-11-29 | Added T-008 reference-data ownership erratum E-16 |
+| 0.4 | 2026-11-30 | Added T-008 command-mode startup erratum E-17 |

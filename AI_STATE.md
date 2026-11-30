@@ -30,7 +30,7 @@
 
 ## 3. Status
 - Current phase: P0 Foundation.
-- Last completed task: T-008 — bootstrap-admin command, recovery code, sequences, and default settings.
+- Last completed task: T-008 — bootstrap-admin command and command-mode startup acceptance (E-17).
 - In progress: none.
 - Next 3 tasks: T-009 frontend shell and core services, T-010 user and role management API, T-011 user and role management UI and profile (per the one-off T-008 instruction; see `docs/development-task-backlog.md`).
 
@@ -43,14 +43,15 @@
 - T-006 — permission annotations and MVC enforcement, endpoint declaration startup validation, CurrentUser scopes, recent-auth enforcement, role-version keyed permission cache, service-level grant/dependency/protected-role rules; 37 tests pass and package built against MySQL 8.4.13.1.
 - T-007 — transaction-bound audit event writing and auth lifecycle wiring; paginated/filterable audit and login-history queries with `audit.view`; append-only MySQL grant guidance; query integration tests. `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed with 43 tests against real MySQL; JAR built.
 - T-008 — no-web `bootstrap-admin` command, transactional business and Owner creation, force-change password, recovery-code hash, secret-free audit, and rerun refusal. Seeds all 11 DOC-09 sequences and every DOC-09 default setting in existing tables; MySQL test asserts values, first customer number, and provisioning invariants. Updated DOC-18 and E-16 in DOC-19. `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed with 44 tests against `nexalink_test`.
+- T-008 E-17 acceptance follow-up — web-only controllers, filters, interceptors, exception advice, endpoint scan, security headers, and loopback Host validation load only in servlet mode; full no-web startup test and web-mode undeclared-endpoint scan test added. DOC-18 requires command-mode startup; DOC-19 records E-17. DB-backed package passed with 46 tests and built the JAR against `nexalink_test`; no bootstrap provisioning was run.
 
 ## 5. In-progress checkpoint
-Task: T-008 — bootstrap-admin command and recovery code (complete).
-Done: Seeds all 11 documented number sequences and every DOC-09 §5 default in the existing settings tables with documented value types; business row includes Asia/Karachi, PKR, generated deployment UUID, and initialization time. MySQL test checks each sequence/default, first customer number `CUS-000001`, Owner/recovery/audit secrecy, and rerun refusal. DOC-18 ownership/acceptance and DOC-19 E-16 are updated. `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed: 44 tests, zero failures, JAR built against `nexalink_test`.
-Remaining: none for T-008.
-Uncommitted files: `AI_STATE.md`, `backend/src/main/java/com/nexalink/isp/identity/bootstrap/BootstrapAdminService.java`, `backend/src/test/java/com/nexalink/isp/identity/bootstrap/BootstrapAdminServiceTest.java`, `docs/development-task-backlog.md`, and `docs/decision-log-errata-and-risk-register.md`.
-Current problem: none. `attachments.strip_gps_exif` stores the documented general default `true`; its customer/site-photo context behavior is for attachment handling.
-Exact next action: commit T-008 using `T-008: seed bootstrap defaults and sequences`; do not start T-009 in this session.
+Task: T-008 — command-mode startup acceptance follow-up (complete).
+Done: Servlet-only startup components are conditional; command-mode app creation is directly covered. A full application context starts without a web server, mapping infrastructure, web-only filters/controllers/interceptors/advice, or scheduler. Web-mode startup scan still rejects an endpoint without a declaration. DOC-18 acceptance and DOC-19 E-17 are updated. `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed: 46 tests, zero failures/errors, JAR built against `nexalink_test`; `git diff --check` passed.
+Remaining: none for this task.
+Uncommitted files: `AI_STATE.md`, `backend/src/main/java/com/nexalink/isp/IspApplication.java`, the web-only backend controller/filter/interceptor/advice and validator classes, `backend/src/test/java/com/nexalink/isp/BootstrapCommandApplicationTest.java`, `backend/src/test/java/com/nexalink/isp/security/EndpointDeclarationWebScanTest.java`, `docs/development-task-backlog.md`, and `docs/decision-log-errata-and-risk-register.md`.
+Current problem: none. The command-mode startup test configures the same `WebApplicationType.NONE` path selected for `bootstrap-admin` but does not pass the provisioning argument, so it cannot alter application data. Bootstrap was not run against the development database.
+Exact next action: review and commit this T-008 acceptance follow-up; do not start T-009 in this session.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied. No `.zshrc` change was needed; database variables are loaded from the external mode-600 env file.
@@ -59,6 +60,7 @@ Exact next action: commit T-008 using `T-008: seed bootstrap defaults and sequen
 - Auth lifecycle endpoints use `@AuthenticatedOnly` because the seeded catalogue has no auth-specific permission. Spring Boot's framework `BasicErrorController` is the sole scan exclusion; all application endpoints require an explicit declaration.
 - T-007 reused the existing `audit_log` schema, so that slice needed no migration.
 - T-008 bootstrap seeds the number sequences and default settings documented in DOC-09 §4–5. Payment method/charge type, attachment category, and complaint category reference tables and seeds are assigned by E-16 to T-013, T-020, and T-041 respectively; units and item categories are fixed code enums.
+- T-008 E-17 startup test selects the same command-mode application configuration as `bootstrap-admin` but omits the provisioning argument from `run`, so startup is verified without executing interactive provisioning.
 
 ## 7. Open questions
 - T-005 lockout schedule and acceptance sequencing are resolved by D-042/E-15 in DOC-19. Q-02 (billing model), Q-03 (proof by payment method), Q-13 (receipt format) remain for their documented decision points.
@@ -77,5 +79,6 @@ Exact next action: commit T-008 using `T-008: seed bootstrap defaults and sequen
 - `backend/src/main/java/com/nexalink/isp/security/` — T-006 permission declarations/enforcement, endpoint coverage validation, current-user and role administration rules.
 - `backend/src/main/java/com/nexalink/isp/audit/` — T-007 append-only audit writer and DTO-based audit/login-history queries; runtime append-only grant guidance is in DOC-13 §3.4.
 - `backend/src/main/java/com/nexalink/isp/identity/bootstrap/` — T-008 command-mode bootstrap provisioning and seeds for sequences and default settings in existing tables.
+- `backend/src/test/java/com/nexalink/isp/BootstrapCommandApplicationTest.java` and `backend/src/test/java/com/nexalink/isp/security/EndpointDeclarationWebScanTest.java` — T-008 no-web application startup and web-mode endpoint declaration scan coverage.
 - `frontend/` — Angular app, lockfile, local Bootstrap assets.
 - `docs/decision-log-errata-and-risk-register.md` — decisions; D-041 version policy.

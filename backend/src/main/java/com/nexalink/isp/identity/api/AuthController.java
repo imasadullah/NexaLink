@@ -8,6 +8,7 @@ import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -16,6 +17,7 @@ import com.nexalink.isp.security.PublicEndpoint;
 import com.nexalink.isp.security.AuthenticatedOnly;
 
 @RestController
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @RequestMapping("/api/v1/auth")
 public class AuthController {
     static final String SESSION_COOKIE = "NEXALINK_SESSION";
