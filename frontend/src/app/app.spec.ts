@@ -5,6 +5,8 @@ import { routes } from './app.routes';
 import { AuthService } from './core/auth.service';
 import { AuthProfile } from './core/auth.models';
 import { SessionManager } from './core/session-manager.service';
+import { ToastService } from './core/toast.service';
+import { ConfirmService } from './core/confirm.service';
 
 describe('App', () => {
   const forcedProfile = {
@@ -44,5 +46,23 @@ describe('App', () => {
     const router = TestBed.inject(Router);
     await router.navigateByUrl('/login');
     expect(router.url).toBe('/change-password');
+  });
+
+  it('adds and dismisses toast notifications', () => {
+    const toasts = TestBed.inject(ToastService);
+    toasts.show('Saved', 'success', 0);
+    const id = toasts.messages()[0].id;
+    expect(toasts.messages()[0].message).toBe('Saved');
+    toasts.dismiss(id);
+    expect(toasts.messages()).toEqual([]);
+  });
+
+  it('resolves confirmation requests with the selected action', async () => {
+    const confirmations = TestBed.inject(ConfirmService);
+    const result = confirmations.confirm('Delete this draft?', 'Delete draft', 'Delete');
+    expect(confirmations.request()?.confirmLabel).toBe('Delete');
+    confirmations.finish(false);
+    expect(await result).toBe(false);
+    expect(confirmations.request()).toBeNull();
   });
 });
