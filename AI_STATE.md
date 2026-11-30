@@ -30,9 +30,9 @@
 
 ## 3. Status
 - Current phase: P0 Foundation.
-- Last completed task: T-007 — audit and login-history services.
-- In progress: T-008 — bootstrap-admin core complete; reference-data seeds remain blocked by missing schemas and decisions.
-- Next 3 tasks: T-008 reference-data seed follow-up, T-009 frontend shell and core services, T-010 user and role management API (see `docs/development-task-backlog.md`).
+- Last completed task: T-008 — bootstrap-admin command, recovery code, sequences, and default settings.
+- In progress: none.
+- Next 3 tasks: T-009 frontend shell and core services, T-010 user and role management API, T-011 user and role management UI and profile (per the one-off T-008 instruction; see `docs/development-task-backlog.md`).
 
 ## 4. Completed tasks
 - T-001 — Spring Boot/Angular skeleton, loopback service, local Bootstrap assets, Maven Wrapper, pinned versions and corrected DOC map; files under `backend/`, `frontend/`, `.gitignore`, `AI_PROJECT_BRIEF.md`, `docs/decision-log-errata-and-risk-register.md`.
@@ -42,33 +42,30 @@
 - T-005 — login, sessions, CSRF, lockout and password rules; V003/V004, identity auth service/controller/filter, DB-backed auth tests, DOC-10/18/19 updates. Final `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed with 32 tests against MySQL 8.4.13.1. TC-AUTH-008/010 and auth audit wiring are assigned to T-009/T-006/T-007 by E-15.
 - T-006 — permission annotations and MVC enforcement, endpoint declaration startup validation, CurrentUser scopes, recent-auth enforcement, role-version keyed permission cache, service-level grant/dependency/protected-role rules; 37 tests pass and package built against MySQL 8.4.13.1.
 - T-007 — transaction-bound audit event writing and auth lifecycle wiring; paginated/filterable audit and login-history queries with `audit.view`; append-only MySQL grant guidance; query integration tests. `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed with 43 tests against real MySQL; JAR built.
-- T-008 (partial) — no-web `bootstrap-admin` command, transactional business and Owner creation, force-change password, recovery-code hash, secret-free provisioning audit, rerun refusal test. `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed with 44 tests against real MySQL; JAR built. Reference-data seeds beyond roles/permissions remain incomplete because their tables and exact default settings/number sequences are not yet defined.
+- T-008 — no-web `bootstrap-admin` command, transactional business and Owner creation, force-change password, recovery-code hash, secret-free audit, and rerun refusal. Seeds all 11 DOC-09 sequences and every DOC-09 default setting in existing tables; MySQL test asserts values, first customer number, and provisioning invariants. Updated DOC-18 and E-16 in DOC-19. `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed with 44 tests against `nexalink_test`.
 
 ## 5. In-progress checkpoint
-Task: T-008 — bootstrap-admin command and recovery code (incomplete).
-Done: Added no-web command mode; transactionally create the business and first Owner, force password change, assign seeded ISP Owner role, hash and store a recovery code, and write a secret-free `SYSTEM_PROVISIONED` audit event. Added a MySQL-backed provisioning test for role assignment, secret hash storage, secret-free audit, and refusal on repeat initialization. Final `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed with 44 tests and built the JAR.
-Remaining:
-1. Define/add the schema and exact seed values for payment methods, attachment categories, complaint categories, units, and initial number sequences before extending bootstrap seeding.
-2. Resolve which documented business/default settings are required for first-run provisioning.
-3. Complete T-008 integration verification once those schemas/defaults exist.
-Uncommitted files: `AI_STATE.md`, `backend/src/main/java/com/nexalink/isp/IspApplication.java`, `backend/src/main/java/com/nexalink/isp/identity/bootstrap/BootstrapAdminCommand.java`, `backend/src/main/java/com/nexalink/isp/identity/bootstrap/BootstrapAdminService.java`, and `backend/src/test/java/com/nexalink/isp/identity/bootstrap/BootstrapAdminServiceTest.java`.
-Current problem: DOC-09 §7.2/7.4/7.5/7.6 requires additional reference seeds but V001/V002 do not define their tables, and exact initial number sequence/default setting values are not available in the task's listed schema. Avoided inventing schemas or values. V002 already seeds roles and permissions.
-Exact next action: resolve or implement the owning reference-data schemas and defaults, then add the corresponding bootstrap seed operations and tests.
+Task: T-008 — bootstrap-admin command and recovery code (complete).
+Done: Seeds all 11 documented number sequences and every DOC-09 §5 default in the existing settings tables with documented value types; business row includes Asia/Karachi, PKR, generated deployment UUID, and initialization time. MySQL test checks each sequence/default, first customer number `CUS-000001`, Owner/recovery/audit secrecy, and rerun refusal. DOC-18 ownership/acceptance and DOC-19 E-16 are updated. `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed: 44 tests, zero failures, JAR built against `nexalink_test`.
+Remaining: none for T-008.
+Uncommitted files: `AI_STATE.md`, `backend/src/main/java/com/nexalink/isp/identity/bootstrap/BootstrapAdminService.java`, `backend/src/test/java/com/nexalink/isp/identity/bootstrap/BootstrapAdminServiceTest.java`, `docs/development-task-backlog.md`, and `docs/decision-log-errata-and-risk-register.md`.
+Current problem: none. `attachments.strip_gps_exif` stores the documented general default `true`; its customer/site-photo context behavior is for attachment handling.
+Exact next action: commit T-008 using `T-008: seed bootstrap defaults and sequences`; do not start T-009 in this session.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied. No `.zshrc` change was needed; database variables are loaded from the external mode-600 env file.
 - T-003 uses custom validation helpers/exceptions rather than adding Bean Validation, avoiding a dependency and following the existing foundation implementation.
 - T-004 also consulted DOC-07 §2 for the documented `DECIMAL(14,2)` money precision example used for optional employee salary; identity-specific requirements came from the task's listed Read sections.
-- T-006 auth lifecycle endpoints use an empty permission declaration (authenticated session required) because the seeded catalogue has no auth-specific permission. Spring Boot's framework `BasicErrorController` is the sole scan exclusion; all application endpoints require an explicit declaration.
-- T-007 one-off instruction replaces the T-006 empty-permission convention with `@AuthenticatedOnly`; existing `audit_log` schema is reused, so this slice needs no migration.
-- T-008 is partial: no reference data tables are present for payment methods, attachment categories, complaint categories, or units, and no initial number-sequence/default-setting values are established. Those seeds were not guessed or placed into unrelated tables.
+- Auth lifecycle endpoints use `@AuthenticatedOnly` because the seeded catalogue has no auth-specific permission. Spring Boot's framework `BasicErrorController` is the sole scan exclusion; all application endpoints require an explicit declaration.
+- T-007 reused the existing `audit_log` schema, so that slice needed no migration.
+- T-008 bootstrap seeds the number sequences and default settings documented in DOC-09 §4–5. Payment method/charge type, attachment category, and complaint category reference tables and seeds are assigned by E-16 to T-013, T-020, and T-041 respectively; units and item categories are fixed code enums.
 
 ## 7. Open questions
 - T-005 lockout schedule and acceptance sequencing are resolved by D-042/E-15 in DOC-19. Q-02 (billing model), Q-03 (proof by payment method), Q-13 (receipt format) remain for their documented decision points.
-- T-008: Which task owns the missing payment method, attachment category, complaint category, and unit schemas? What exact initial number sequence names/prefixes and first-run business/system default settings should bootstrap seed?
+- No unresolved T-008 questions. DOC-09 describes `attachments.strip_gps_exif` as true for customer-related attachments and false for technician site photos; bootstrap stores the general default as `true`. Context-specific enforcement belongs with attachment handling.
 
 ## 8. Known issues
-- Angular build warning and npm audit/install-script notices from T-001 remain; no `npm audit fix` was run. Maven reported optional Flyway/Redgate metadata 401 warnings; dependency resolution and tests succeeded. T-008 bootstrap is incomplete pending reference schemas/defaults.
+- Angular build warning and npm audit/install-script notices from T-001 remain; no `npm audit fix` was run. Maven reported optional Flyway/Redgate metadata 401 warnings; dependency resolution and tests succeeded.
 
 ## 9. Key file map
 - `AI_PROJECT_BRIEF.md` — project rules and corrected actual DOC filenames.
@@ -79,6 +76,6 @@ Exact next action: resolve or implement the owning reference-data schemas and de
 - `backend/src/main/java/com/nexalink/isp/identity/api/` and `application/` — T-005 CSRF, auth endpoints, session filter and JDBC authentication service, including password change and reauthentication.
 - `backend/src/main/java/com/nexalink/isp/security/` — T-006 permission declarations/enforcement, endpoint coverage validation, current-user and role administration rules.
 - `backend/src/main/java/com/nexalink/isp/audit/` — T-007 append-only audit writer and DTO-based audit/login-history queries; runtime append-only grant guidance is in DOC-13 §3.4.
-- `backend/src/main/java/com/nexalink/isp/identity/bootstrap/` — T-008 command-mode bootstrap provisioning; additional reference seeds are pending missing schema/defaults.
+- `backend/src/main/java/com/nexalink/isp/identity/bootstrap/` — T-008 command-mode bootstrap provisioning and seeds for sequences and default settings in existing tables.
 - `frontend/` — Angular app, lockfile, local Bootstrap assets.
 - `docs/decision-log-errata-and-risk-register.md` — decisions; D-041 version policy.
