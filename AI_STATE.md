@@ -51,12 +51,12 @@
 Task: T-009 — frontend shell and core services (in progress).
 Done so far: Added in-memory auth profile models/service, CSRF interceptor that attaches the token to every state-changing request and refreshes/retries once after `CSRF_INVALID`, auth error handling for session expiry/forced password change, permission lookup/directive, route guard that blocks direct navigation during forced password change, login/password-change/logout routes, authenticated sidebar/topbar shell, session warning (DOC-14 §4.1's 60 seconds), and accessible toast/confirm hosts and services. Added standalone FormField, StatusBadge, EmptyState, LoadingState, DataTable, Pagination, Modal, Tabs, and Dropdown components plus focused shared-component tests. DataTable supports server-driven sort signals and loading/empty states; pagination emits page/page-size changes; the dialog, tabs, and action menu expose ARIA roles and state. Login backend errors use the same generic message for wrong password and unknown user (`AUTH_INVALID_CREDENTIALS`, confirmed in backend service/advice). No browser storage or Bootstrap JavaScript is used.
 Remaining:
-1. Run frontend build/tests and backend MySQL-backed package checks for the new shared components.
-2. Run manual login/logout against the real backend; verify warning/continue/expiry and Back behavior, then finish T-009. Do not start T-010.
-Verification so far: `CI=true npm run build` succeeded (617.38 kB; 500 kB budget warning); `npm test -- --watch=false` passed (9 tests); `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed (46 tests against `nexalink_test`); `git diff --check` passed. Maven emitted optional Flyway metadata 401 warnings. Manual real-backend login/logout, timeout and Back acceptance remains outstanding.
-Uncommitted files: `AI_STATE.md`; `frontend/src/app/shared/{data-table,dropdown,modal,pagination,tabs}.component.ts`; `frontend/src/app/shared/shared-components.spec.ts`.
-Current problem: T-009 remains incomplete pending manual backend acceptance (login/logout clears state and Back shows login; timeout warning/continue/expiry). DOC-14 §4.1 specifies a 60-second warning lead time.
-Exact next action: run the app with the real backend and verify login/logout, timeout warning/continue/expiry, and Back behavior; record results and finish T-009. Do not start T-010.
+1. Complete manual login/logout against the real backend; verify state clearing, Back behavior, and timeout warning/continue/expiry. DOC-14 §4.1 requires a 60-second warning lead time.
+2. Record acceptance results and finish T-009. Do not start T-010.
+Verification: `CI=true npm run build` succeeded (617.38 kB; 500 kB budget warning); `npm test -- --watch=false` passed (9 tests); `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed (46 tests against `nexalink_test`); `git diff --check` passed. Maven emitted optional Flyway metadata 401 warnings. A direct JAR launch could not connect to local MySQL in this sandbox (`SocketException: Operation not permitted`); the Browser runtime reported no available browser, so the UI acceptance remains outstanding.
+Uncommitted files: `AI_STATE.md` (this checkpoint update only); the worktree was clean before this update despite the stale file list below.
+Current problem: T-009 remains incomplete pending manual real-backend UI acceptance; sandbox networking prevented the app from reaching MySQL and no browser was available.
+Exact next action: with local MySQL running, from `backend/` run `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev`, open `http://127.0.0.1:8080/` in a browser, then verify login/logout, Back, and the 60-second timeout warning/continue/expiry. Record results and finish T-009; do not start T-010.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied. No `.zshrc` change was needed; database variables are loaded from the external mode-600 env file.
@@ -73,7 +73,7 @@ Exact next action: run the app with the real backend and verify login/logout, ti
 
 ## 8. Known issues
 - Angular build warning and npm audit/install-script notices from T-001 remain; no `npm audit fix` was run. Maven reported optional Flyway/Redgate metadata 401 warnings; dependency resolution and tests succeeded.
-- T-009 partial build remains above the configured initial-bundle warning budget (608.59 kB / 500 kB); the build completed successfully. Real-backend manual acceptance is outstanding because the backend was not running during this session. Checkpoint previously listed committed frontend files as uncommitted; corrected to current `git status` for this slice.
+- T-009 build remains above the configured initial-bundle warning budget (617.38 kB / 500 kB); the build completed successfully. Real-backend manual acceptance remains outstanding because the sandbox blocked app-to-MySQL networking and no browser was available.
 
 ## 9. Key file map
 - `AI_PROJECT_BRIEF.md` — project rules and corrected actual DOC filenames.
