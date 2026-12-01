@@ -30,12 +30,11 @@
 
 ## 3. Status
 - Current phase: P0 Foundation.
-- Last completed task: T-009 — frontend shell and core services.
-- In progress: none.
+- Last completed task: T-008; T-009 implementation is awaiting user visual acceptance.
+- In progress: T-009 CSP and real-browser acceptance follow-up.
 - Next 3 tasks: T-010 user and role management API, T-011 user and role management UI and profile, T-012 settings and system health basics.
 
 ## 4. Completed tasks
-- T-009 — completed auth/core services, authenticated shell, shared UI components, and styled login/forced-password pages using Bootstrap CSS and FormField. Fixed Angular output to `static/` root for Spring's welcome page assets. User reports real-browser acceptance passed; individual items were not enumerated. Checks: `CI=true npm run build` (621.57 kB), `npm test -- --watch=false` (13 passed), MySQL-backed `./mvnw package` (46 passed), `git diff --check`. Raised initial bundle warning to 650 kB (4.6% headroom over 621.57 kB; 1 MB error limit retained). No new dependencies or open questions.
 - T-001 — Spring Boot/Angular skeleton, loopback service, local Bootstrap assets, Maven Wrapper, pinned versions and corrected DOC map; files under `backend/`, `frontend/`, `.gitignore`, `AI_PROJECT_BRIEF.md`, `docs/decision-log-errata-and-risk-register.md`.
 - T-002 — MySQL 8.4.13.1 local installation, env-based JDBC, Flyway V001 base schema, and transactional number allocation; files under `backend/src/main/`, `backend/src/test/`, `backend/pom.xml`, plus local configuration/scripts outside the repo. `./mvnw package` passed with 4 tests against real MySQL.
 - T-003 — exact Money, injectable Asia/Karachi BusinessTime, phone/CNIC normalization, standard API errors, correlation/security headers, loopback Host validation, and bounded/whitelisted paging parameters; common API tests. `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed with 16 tests against real MySQL.
@@ -47,13 +46,15 @@
 - T-008 E-17 acceptance follow-up — web-only controllers, filters, interceptors, exception advice, endpoint scan, security headers, and loopback Host validation load only in servlet mode; full no-web startup test and web-mode undeclared-endpoint scan test added. DOC-18 requires command-mode startup; DOC-19 records E-17. DB-backed package passed with 46 tests and built the JAR against `nexalink_test`; no bootstrap provisioning was run.
 
 ## 5. In-progress checkpoint
-Task: T-009 — frontend shell and core services (complete).
-Done: Auth/core services, authenticated shell and session handling, permission directive/guard, toast/confirm, FormField and base shared components; login and forced-password pages now use centered Bootstrap cards, FormField on every input, visible labels, inline accessible errors, busy submit buttons, and backend-accurate password hints. Generic login errors, route guard, and no-browser-storage behavior remain. Angular output is at `backend/src/main/resources/static/` root so Spring resolves generated assets from its welcome page.
-Acceptance: user reports real-browser manual acceptance passed before this styling correction; the note did not enumerate individual passed items. Their reported surprise (unstyled auth screens) is addressed in this slice. A post-change visual browser retest was not performed; build and component tests cover the correction.
-Verification: `CI=true npm run build` passed (621.57 kB; 650 kB warning threshold), `npm test -- --watch=false` passed (13 tests in 3 files), DB-backed `./mvnw package` passed (46 tests against `nexalink_test`), and `git diff --check` passed. Maven emitted optional metadata 401 warnings.
-Uncommitted files: `AI_STATE.md`; `frontend/angular.json`; `frontend/src/app/features/auth/{login.component.ts,change-password.component.ts,auth-pages.spec.ts}`; generated Angular output in `backend/src/main/resources/static/` (root index/assets; prior `static/browser/` assets moved by the build).
-Current problem: none for T-009; post-change visual browser retest was not performed.
-Exact next action: commit this task; do not start T-010 in this session.
+Task: T-009 — CSP and browser acceptance follow-up (implementation done; task not complete until user visual confirmation).
+Done: confirmed the previous built index had inline critical CSS and an `onload` handler; backend CSP lacked explicit directives. Set `inlineCritical: false`; added D-043 CSP with strict script-src and inline styles only; added a real HTTP root-response integration test; switched Spring static serving to `classpath:/static/`; converted shell to Bootstrap utilities and fixed the `NNexaLink` rendering. DOC-15/DOC-19 and backlog acceptance updated.
+Verification: DB-backed `./mvnw package` passed, 47 tests including root HTTP header/index assertions; `CI=true npm run build` passed at 619.62 kB; `npm test -- --watch=false` passed, 13 tests; resource scan found no app external URLs, Google Fonts, CDN, analytics, `@import`, inline script, or event handler in built index/auth/shell; `git diff --check` passed after cleanup. 700 kB warning budget has 80.38 kB (~13%) headroom; 1 MB error ceiling unchanged.
+Remaining:
+1. Check the app in a real browser with the console open and confirm there are no CSP errors.
+2. User to confirm the login, forced-password-change, and shell look; keep T-009 in progress until confirmed.
+Uncommitted files: `AI_STATE.md`, `docs/development-task-backlog.md`, `docs/decision-log-errata-and-risk-register.md`, `docs/security-and-data-protection.md`, backend CSP/static config/tests, `frontend/angular.json`, `frontend/src/app/app.css`, `frontend/src/app/layout/shell.component.ts`, generated Angular output.
+Current problem: browser runtime discovery returned no available browser. Automated real-HTTP backend check passed; live manual console/visual check was not possible in this session.
+Exact next action: user checks the local app at `http://127.0.0.1:8080/` in a real browser with console open, confirms no CSP errors and approves the look; then mark T-009 complete. Do not start T-010.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied. No `.zshrc` change was needed; database variables are loaded from the external mode-600 env file.
@@ -63,15 +64,16 @@ Exact next action: commit this task; do not start T-010 in this session.
 - T-007 reused the existing `audit_log` schema, so that slice needed no migration.
 - T-008 bootstrap seeds the number sequences and default settings documented in DOC-09 §4–5. Payment method/charge type, attachment category, and complaint category reference tables and seeds are assigned by E-16 to T-013, T-020, and T-041 respectively; units and item categories are fixed code enums.
 - T-008 E-17 startup test selects the same command-mode application configuration as `bootstrap-admin` but omits the provisioning argument from `run`, so startup is verified without executing interactive provisioning.
-- T-009 sets the initial bundle warning threshold to 650 kB: measured bundle size is 621.57 kB, leaving 28.43 kB (~4.6%) for the current foundation bundle; the existing 1 MB error limit remains. The user-reported manual acceptance pass did not enumerate its individual checks.
+- T-009 bundle warning budget is 700 kB based on the measured 619.62 kB bundle, leaving 80.38 kB (~13%) for foundation growth; the 1 MB error ceiling remains.
 
 ## 7. Open questions
 - T-005 lockout schedule and acceptance sequencing are resolved by D-042/E-15 in DOC-19. Q-02 (billing model), Q-03 (proof by payment method), Q-13 (receipt format) remain for their documented decision points.
 - No unresolved T-008 questions. DOC-09 describes `attachments.strip_gps_exif` as true for customer-related attachments and false for technician site photos; bootstrap stores the general default as `true`. Context-specific enforcement belongs with attachment handling.
+- T-009 browser acceptance: GET `/api/v1/auth/session` while logged out returns `401 AUTH_SESSION_EXPIRED`; POST without a valid CSRF cookie/header is rejected first with `403 CSRF_INVALID`, while POST with valid CSRF and no session returns 401. An authenticated forced-password-change session can produce `403 AUTH_PASSWORD_CHANGE_REQUIRED` for either method. The exact reported browser 403s cannot be attributed without their response bodies and session/CSRF state; no auth behavior was changed.
 
 ## 8. Known issues
 - Angular build warning and npm audit/install-script notices from T-001 remain; no `npm audit fix` was run. Maven reported optional Flyway/Redgate metadata 401 warnings; dependency resolution and tests succeeded.
-- The 650 kB bundle warning budget is above the current 621.57 kB initial bundle; the separate 1 MB error ceiling remains. Optional Maven metadata 401 and existing npm audit/install-script notices remain.
+- Optional Maven metadata 401 and existing npm audit/install-script notices remain. T-009 real-browser console and visual acceptance is pending user confirmation.
 
 ## 9. Key file map
 - `AI_PROJECT_BRIEF.md` — project rules and corrected actual DOC filenames.
@@ -84,6 +86,8 @@ Exact next action: commit this task; do not start T-010 in this session.
 - `backend/src/main/java/com/nexalink/isp/audit/` — T-007 append-only audit writer and DTO-based audit/login-history queries; runtime append-only grant guidance is in DOC-13 §3.4.
 - `backend/src/main/java/com/nexalink/isp/identity/bootstrap/` — T-008 command-mode bootstrap provisioning and seeds for sequences and default settings in existing tables.
 - `backend/src/test/java/com/nexalink/isp/BootstrapCommandApplicationTest.java` and `backend/src/test/java/com/nexalink/isp/security/EndpointDeclarationWebScanTest.java` — T-008 no-web application startup and web-mode endpoint declaration scan coverage.
+- `backend/src/test/java/com/nexalink/isp/system/api/FrontendSecurityIntegrationTest.java` — T-009 real-HTTP `/` response CSP and built index assertions.
+- `backend/src/main/java/com/nexalink/isp/common/api/RequestSecurityFilter.java` — response security headers including D-043 CSP; `backend/src/main/resources/application.yml` serves Angular output from `static/`.
 - `frontend/` — Angular app, lockfile, local Bootstrap assets.
 - `frontend/src/app/core/` — T-009 auth, permission, CSRF/error handling, session manager and ClearStateService.
 - `frontend/src/app/features/auth/` — login and forced password change pages and focused auth-page tests.

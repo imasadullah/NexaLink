@@ -20,4 +20,4 @@ spring:
     baseline-on-migrate: false
   web:
     resources:
-      static-locations: classpath:/static/browser/
+      static-locations: classpath:/static/

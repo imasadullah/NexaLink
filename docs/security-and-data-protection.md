@@ -72,6 +72,8 @@ Default deny; permission annotations enforced and tested; scope enforced in the 
 ### 4.3 Transport and headers
 Loopback HTTP is acceptable in v1. Optional local TLS is a later change request. Headers: `Content-Security-Policy` (default-src self; no inline script; img-src self data blob), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` for API. Reject requests whose `Host` is not localhost/127.0.0.1 to defeat DNS-rebinding style attacks.
 
+**Erratum (D-043, T-009):** The Content-Security-Policy uses `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'`. The `style-src` inline allowance is required by Angular runtime component styles and style attributes; it does not permit inline scripts or `unsafe-eval`. App resources remain local. Any CSP change must be checked in a real browser with the console open and no CSP errors.
+
 ### 4.4 Input and output
 Validate at the boundary (DOC-09). Reject unknown JSON fields where appropriate. Encode on output. Limit body size. Never echo raw exception text.
 
