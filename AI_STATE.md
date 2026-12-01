@@ -30,8 +30,8 @@
 
 ## 3. Status
 - Current phase: P0 Foundation.
-- Last completed task: T-008; T-009 implementation is awaiting user visual acceptance.
-- In progress: T-009 CSP and real-browser acceptance follow-up.
+- Last completed task: T-009 — frontend shell and core services, including CSP and browser acceptance follow-up.
+- In progress: none.
 - Next 3 tasks: T-010 user and role management API, T-011 user and role management UI and profile, T-012 settings and system health basics.
 
 ## 4. Completed tasks
@@ -44,17 +44,17 @@
 - T-007 — transaction-bound audit event writing and auth lifecycle wiring; paginated/filterable audit and login-history queries with `audit.view`; append-only MySQL grant guidance; query integration tests. `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed with 43 tests against real MySQL; JAR built.
 - T-008 — no-web `bootstrap-admin` command, transactional business and Owner creation, force-change password, recovery-code hash, secret-free audit, and rerun refusal. Seeds all 11 DOC-09 sequences and every DOC-09 default setting in existing tables; MySQL test asserts values, first customer number, and provisioning invariants. Updated DOC-18 and E-16 in DOC-19. `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed with 44 tests against `nexalink_test`.
 - T-008 E-17 acceptance follow-up — web-only controllers, filters, interceptors, exception advice, endpoint scan, security headers, and loopback Host validation load only in servlet mode; full no-web startup test and web-mode undeclared-endpoint scan test added. DOC-18 requires command-mode startup; DOC-19 records E-17. DB-backed package passed with 46 tests and built the JAR against `nexalink_test`; no bootstrap provisioning was run.
+- T-009 — frontend shell and core services, including strict CSP and local static serving. User confirmed a real-browser console check had no CSP errors and approved the look. Exact manual acceptance steps and the specific `/auth/session` 403 outcome were not supplied. Fresh DB-backed `./mvnw package` passed with 47 tests; `CI=true npm run build` passed at 619.62 kB; `npm test -- --watch=false` passed 13 tests. See checkpoint for the stale-build note and verification procedure.
 
 ## 5. In-progress checkpoint
-Task: T-009 — CSP and browser acceptance follow-up (implementation done; task not complete until user visual confirmation).
-Done: confirmed the previous built index had inline critical CSS and an `onload` handler; backend CSP lacked explicit directives. Set `inlineCritical: false`; added D-043 CSP with strict script-src and inline styles only; added a real HTTP root-response integration test; switched Spring static serving to `classpath:/static/`; converted shell to Bootstrap utilities and fixed the `NNexaLink` rendering. DOC-15/DOC-19 and backlog acceptance updated.
-Verification: DB-backed `./mvnw package` passed, 47 tests including root HTTP header/index assertions; `CI=true npm run build` passed at 619.62 kB; `npm test -- --watch=false` passed, 13 tests; resource scan found no app external URLs, Google Fonts, CDN, analytics, `@import`, inline script, or event handler in built index/auth/shell; `git diff --check` passed after cleanup. 700 kB warning budget has 80.38 kB (~13%) headroom; 1 MB error ceiling unchanged.
-Remaining:
-1. Check the app in a real browser with the console open and confirm there are no CSP errors.
-2. User to confirm the login, forced-password-change, and shell look; keep T-009 in progress until confirmed.
-Uncommitted files: `AI_STATE.md`, `docs/development-task-backlog.md`, `docs/decision-log-errata-and-risk-register.md`, `docs/security-and-data-protection.md`, backend CSP/static config/tests, `frontend/angular.json`, `frontend/src/app/app.css`, `frontend/src/app/layout/shell.component.ts`, generated Angular output.
-Current problem: browser runtime discovery returned no available browser. Automated real-HTTP backend check passed; live manual console/visual check was not possible in this session.
-Exact next action: user checks the local app at `http://127.0.0.1:8080/` in a real browser with console open, confirms no CSP errors and approves the look; then mark T-009 complete. Do not start T-010.
+Task: T-009 — CSP and browser acceptance follow-up (complete).
+Done: set `inlineCritical: false`; added D-043 CSP with strict script-src and inline styles only; added a real HTTP root-response integration test; switched Spring static serving to `classpath:/static/`; converted shell to Bootstrap utilities and fixed the `NNexaLink` rendering. DOC-15/DOC-19 and backlog acceptance updated. User reports real-browser console had no CSP errors and approves the look. The provided manual acceptance result and `/auth/session` 403 fields were bracketed prompts with no specific steps/outcome, so those details remain unspecified.
+Verification: fresh DB-backed `./mvnw package` passed, 47 tests including root HTTP header/index assertions; `CI=true npm run build` passed at 619.62 kB; `npm test -- --watch=false` passed, 13 tests; resource scan found no app external URLs, Google Fonts, CDN, analytics, `@import`, inline script, or event handler in built index/auth/shell; `git diff --check` passed before this handoff. 700 kB warning budget has 80.38 kB (~13%) headroom; 1 MB error ceiling unchanged.
+Stale-build note: old static files or a running old backend caused a stale-build false alarm. After changing static output or CSP, run `./mvnw clean` and inspect in a private browser window.
+Remaining: none for T-009. Do not start T-010 in this session.
+Uncommitted files: `AI_STATE.md` (this acceptance and verification handoff only).
+Current problem: none.
+Exact next action: commit the T-009 handoff using the command below; begin T-010 only in a later session.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied. No `.zshrc` change was needed; database variables are loaded from the external mode-600 env file.
@@ -64,16 +64,16 @@ Exact next action: user checks the local app at `http://127.0.0.1:8080/` in a re
 - T-007 reused the existing `audit_log` schema, so that slice needed no migration.
 - T-008 bootstrap seeds the number sequences and default settings documented in DOC-09 §4–5. Payment method/charge type, attachment category, and complaint category reference tables and seeds are assigned by E-16 to T-013, T-020, and T-041 respectively; units and item categories are fixed code enums.
 - T-008 E-17 startup test selects the same command-mode application configuration as `bootstrap-admin` but omits the provisioning argument from `run`, so startup is verified without executing interactive provisioning.
-- T-009 bundle warning budget is 700 kB based on the measured 619.62 kB bundle, leaving 80.38 kB (~13%) for foundation growth; the 1 MB error ceiling remains.
+- T-009 bundle warning budget is 700 kB based on the measured 619.62 kB bundle, leaving 80.38 kB (~13%) for foundation growth; the 1 MB error ceiling remains. Old static files or a running old backend caused a stale-build false alarm; after changing static output or CSP, run `./mvnw clean` and use a private browser window.
 
 ## 7. Open questions
 - T-005 lockout schedule and acceptance sequencing are resolved by D-042/E-15 in DOC-19. Q-02 (billing model), Q-03 (proof by payment method), Q-13 (receipt format) remain for their documented decision points.
 - No unresolved T-008 questions. DOC-09 describes `attachments.strip_gps_exif` as true for customer-related attachments and false for technician site photos; bootstrap stores the general default as `true`. Context-specific enforcement belongs with attachment handling.
-- T-009 browser acceptance: GET `/api/v1/auth/session` while logged out returns `401 AUTH_SESSION_EXPIRED`; POST without a valid CSRF cookie/header is rejected first with `403 CSRF_INVALID`, while POST with valid CSRF and no session returns 401. An authenticated forced-password-change session can produce `403 AUTH_PASSWORD_CHANGE_REQUIRED` for either method. The exact reported browser 403s cannot be attributed without their response bodies and session/CSRF state; no auth behavior was changed.
+- T-009 browser acceptance: user reports no CSP console errors and approves the look. Their acceptance template did not specify manual steps or whether the `/auth/session` 403 was seen again. GET `/api/v1/auth/session` while logged out returns `401 AUTH_SESSION_EXPIRED`; POST without a valid CSRF cookie/header is rejected first with `403 CSRF_INVALID`, while POST with valid CSRF and no session returns 401. An authenticated forced-password-change session can produce `403 AUTH_PASSWORD_CHANGE_REQUIRED` for either method. Without response body and session/CSRF state, the earlier browser 403 remains unattributed; no auth behavior was changed.
 
 ## 8. Known issues
 - Angular build warning and npm audit/install-script notices from T-001 remain; no `npm audit fix` was run. Maven reported optional Flyway/Redgate metadata 401 warnings; dependency resolution and tests succeeded.
-- Optional Maven metadata 401 and existing npm audit/install-script notices remain. T-009 real-browser console and visual acceptance is pending user confirmation.
+- Optional Maven metadata 401 and existing npm audit/install-script notices remain.
 
 ## 9. Key file map
 - `AI_PROJECT_BRIEF.md` — project rules and corrected actual DOC filenames.
