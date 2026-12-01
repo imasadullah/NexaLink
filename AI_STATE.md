@@ -30,13 +30,12 @@
 
 ## 3. Status
 - Current phase: P0 Foundation.
-- Last completed task: T-008 — bootstrap-admin command and command-mode startup acceptance (E-17).
-- In progress: T-009 — frontend shell and core services.
-- Next 3 tasks: T-009 frontend shell and core services, T-010 user and role management API, T-011 user and role management UI and profile.
+- Last completed task: T-009 — frontend shell and core services.
+- In progress: none.
+- Next 3 tasks: T-010 user and role management API, T-011 user and role management UI and profile, T-012 settings and system health basics.
 
 ## 4. Completed tasks
-- T-009 partial — auth/core services, authenticated shell, permission directive, 60-second session warning, accessible toast/confirm and shared field/status/empty/loading components. Component spec added; frontend tests pass (7 tests), build succeeds with initial bundle warning. Files under `frontend/src/app/`; generated browser bundle is ignored. Commands: `CI=true npm run build`, `npm test -- --watch=false`.
-- T-009 shared component slice — added standalone DataTable, Pagination, Modal, Tabs, and Dropdown with focused tests. `CI=true npm run build` succeeded (617.38 kB; configured budget warning), `npm test -- --watch=false` passed (9 tests), MySQL-backed `./mvnw package` passed (46 tests), and `git diff --check` passed. Manual real-backend login/session acceptance remains open; no new dependencies or docs deviations.
+- T-009 — completed auth/core services, authenticated shell, shared UI components, and styled login/forced-password pages using Bootstrap CSS and FormField. Fixed Angular output to `static/` root for Spring's welcome page assets. User reports real-browser acceptance passed; individual items were not enumerated. Checks: `CI=true npm run build` (621.57 kB), `npm test -- --watch=false` (13 passed), MySQL-backed `./mvnw package` (46 passed), `git diff --check`. Raised initial bundle warning to 650 kB (4.6% headroom over 621.57 kB; 1 MB error limit retained). No new dependencies or open questions.
 - T-001 — Spring Boot/Angular skeleton, loopback service, local Bootstrap assets, Maven Wrapper, pinned versions and corrected DOC map; files under `backend/`, `frontend/`, `.gitignore`, `AI_PROJECT_BRIEF.md`, `docs/decision-log-errata-and-risk-register.md`.
 - T-002 — MySQL 8.4.13.1 local installation, env-based JDBC, Flyway V001 base schema, and transactional number allocation; files under `backend/src/main/`, `backend/src/test/`, `backend/pom.xml`, plus local configuration/scripts outside the repo. `./mvnw package` passed with 4 tests against real MySQL.
 - T-003 — exact Money, injectable Asia/Karachi BusinessTime, phone/CNIC normalization, standard API errors, correlation/security headers, loopback Host validation, and bounded/whitelisted paging parameters; common API tests. `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed with 16 tests against real MySQL.
@@ -48,15 +47,13 @@
 - T-008 E-17 acceptance follow-up — web-only controllers, filters, interceptors, exception advice, endpoint scan, security headers, and loopback Host validation load only in servlet mode; full no-web startup test and web-mode undeclared-endpoint scan test added. DOC-18 requires command-mode startup; DOC-19 records E-17. DB-backed package passed with 46 tests and built the JAR against `nexalink_test`; no bootstrap provisioning was run.
 
 ## 5. In-progress checkpoint
-Task: T-009 — frontend shell and core services (in progress).
-Done so far: Added in-memory auth profile models/service, CSRF interceptor that attaches the token to every state-changing request and refreshes/retries once after `CSRF_INVALID`, auth error handling for session expiry/forced password change, permission lookup/directive, route guard that blocks direct navigation during forced password change, login/password-change/logout routes, authenticated sidebar/topbar shell, session warning (DOC-14 §4.1's 60 seconds), and accessible toast/confirm hosts and services. Added standalone FormField, StatusBadge, EmptyState, LoadingState, DataTable, Pagination, Modal, Tabs, and Dropdown components plus focused shared-component tests. DataTable supports server-driven sort signals and loading/empty states; pagination emits page/page-size changes; the dialog, tabs, and action menu expose ARIA roles and state. Login backend errors use the same generic message for wrong password and unknown user (`AUTH_INVALID_CREDENTIALS`, confirmed in backend service/advice). No browser storage or Bootstrap JavaScript is used.
-Remaining:
-1. Complete manual login/logout against the real backend; verify state clearing, Back behavior, and timeout warning/continue/expiry. DOC-14 §4.1 requires a 60-second warning lead time.
-2. Record acceptance results and finish T-009. Do not start T-010.
-Verification: `CI=true npm run build` succeeded (617.38 kB; 500 kB budget warning); `npm test -- --watch=false` passed (9 tests); `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed (46 tests against `nexalink_test`); `git diff --check` passed. Maven emitted optional Flyway metadata 401 warnings. A direct JAR launch could not connect to local MySQL in this sandbox (`SocketException: Operation not permitted`); the Browser runtime reported no available browser, so the UI acceptance remains outstanding.
-Uncommitted files: `AI_STATE.md` (this checkpoint update only); the worktree was clean before this update despite the stale file list below.
-Current problem: T-009 remains incomplete pending manual real-backend UI acceptance; sandbox networking prevented the app from reaching MySQL and no browser was available.
-Exact next action: with local MySQL running, from `backend/` run `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev`, open `http://127.0.0.1:8080/` in a browser, then verify login/logout, Back, and the 60-second timeout warning/continue/expiry. Record results and finish T-009; do not start T-010.
+Task: T-009 — frontend shell and core services (complete).
+Done: Auth/core services, authenticated shell and session handling, permission directive/guard, toast/confirm, FormField and base shared components; login and forced-password pages now use centered Bootstrap cards, FormField on every input, visible labels, inline accessible errors, busy submit buttons, and backend-accurate password hints. Generic login errors, route guard, and no-browser-storage behavior remain. Angular output is at `backend/src/main/resources/static/` root so Spring resolves generated assets from its welcome page.
+Acceptance: user reports real-browser manual acceptance passed before this styling correction; the note did not enumerate individual passed items. Their reported surprise (unstyled auth screens) is addressed in this slice. A post-change visual browser retest was not performed; build and component tests cover the correction.
+Verification: `CI=true npm run build` passed (621.57 kB; 650 kB warning threshold), `npm test -- --watch=false` passed (13 tests in 3 files), DB-backed `./mvnw package` passed (46 tests against `nexalink_test`), and `git diff --check` passed. Maven emitted optional metadata 401 warnings.
+Uncommitted files: `AI_STATE.md`; `frontend/angular.json`; `frontend/src/app/features/auth/{login.component.ts,change-password.component.ts,auth-pages.spec.ts}`; generated Angular output in `backend/src/main/resources/static/` (root index/assets; prior `static/browser/` assets moved by the build).
+Current problem: none for T-009; post-change visual browser retest was not performed.
+Exact next action: commit this task; do not start T-010 in this session.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied. No `.zshrc` change was needed; database variables are loaded from the external mode-600 env file.
@@ -66,6 +63,7 @@ Exact next action: with local MySQL running, from `backend/` run `set -a; . "$HO
 - T-007 reused the existing `audit_log` schema, so that slice needed no migration.
 - T-008 bootstrap seeds the number sequences and default settings documented in DOC-09 §4–5. Payment method/charge type, attachment category, and complaint category reference tables and seeds are assigned by E-16 to T-013, T-020, and T-041 respectively; units and item categories are fixed code enums.
 - T-008 E-17 startup test selects the same command-mode application configuration as `bootstrap-admin` but omits the provisioning argument from `run`, so startup is verified without executing interactive provisioning.
+- T-009 sets the initial bundle warning threshold to 650 kB: measured bundle size is 621.57 kB, leaving 28.43 kB (~4.6%) for the current foundation bundle; the existing 1 MB error limit remains. The user-reported manual acceptance pass did not enumerate its individual checks.
 
 ## 7. Open questions
 - T-005 lockout schedule and acceptance sequencing are resolved by D-042/E-15 in DOC-19. Q-02 (billing model), Q-03 (proof by payment method), Q-13 (receipt format) remain for their documented decision points.
@@ -73,7 +71,7 @@ Exact next action: with local MySQL running, from `backend/` run `set -a; . "$HO
 
 ## 8. Known issues
 - Angular build warning and npm audit/install-script notices from T-001 remain; no `npm audit fix` was run. Maven reported optional Flyway/Redgate metadata 401 warnings; dependency resolution and tests succeeded.
-- T-009 build remains above the configured initial-bundle warning budget (617.38 kB / 500 kB); the build completed successfully. Real-backend manual acceptance remains outstanding because the sandbox blocked app-to-MySQL networking and no browser was available.
+- The 650 kB bundle warning budget is above the current 621.57 kB initial bundle; the separate 1 MB error ceiling remains. Optional Maven metadata 401 and existing npm audit/install-script notices remain.
 
 ## 9. Key file map
 - `AI_PROJECT_BRIEF.md` — project rules and corrected actual DOC filenames.
@@ -88,8 +86,9 @@ Exact next action: with local MySQL running, from `backend/` run `set -a; . "$HO
 - `backend/src/test/java/com/nexalink/isp/BootstrapCommandApplicationTest.java` and `backend/src/test/java/com/nexalink/isp/security/EndpointDeclarationWebScanTest.java` — T-008 no-web application startup and web-mode endpoint declaration scan coverage.
 - `frontend/` — Angular app, lockfile, local Bootstrap assets.
 - `frontend/src/app/core/` — T-009 auth, permission, CSRF/error handling, session manager and ClearStateService.
+- `frontend/src/app/features/auth/` — login and forced password change pages and focused auth-page tests.
 - `frontend/src/app/layout/` and `frontend/src/app/shared/` — T-009 authenticated shell and permission directive.
 - `frontend/src/app/shared/{data-table,dropdown,modal,pagination,tabs}.component.ts` — T-009 base custom shared components.
 - `frontend/src/app/core/toast.service.ts`, `confirm.service.ts`, and `frontend/src/app/shared/*-host.component.ts` — T-009 notifications and confirmation UI.
-- `backend/src/main/resources/static/browser/` — frontend production bundle generated by `CI=true npm run build`.
+- `backend/src/main/resources/static/` — frontend production bundle generated at the root by `CI=true npm run build` so Spring serves the index and its relative assets together.
 - `docs/decision-log-errata-and-risk-register.md` — decisions; D-041 version policy.

@@ -3,30 +3,59 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { AuthService } from '../../core/auth.service';
+import { FormFieldComponent } from '../../shared/form-field.component';
 
 @Component({
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, FormFieldComponent],
   template: `
-    <main class="container min-vh-100 d-flex align-items-center justify-content-center py-5">
-      <section class="card shadow-sm w-100" style="max-width: 32rem" aria-labelledby="change-title">
-        <div class="card-body p-4 p-md-5">
-          <p class="text-primary text-uppercase small fw-semibold mb-2">NexaLink</p>
-          <h1 id="change-title" class="h3">Change your password</h1>
-          <p class="text-body-secondary">Set a new password to continue.</p>
-          @if (error()) { <div class="alert alert-danger" role="alert">{{ error() }}</div> }
-          <form (ngSubmit)="submit()" #form="ngForm">
-            <div class="mb-3"><label for="current" class="form-label">Current password</label>
-              <input id="current" name="current" type="password" autocomplete="current-password" class="form-control" required [(ngModel)]="currentPassword"></div>
-            <div class="mb-3"><label for="new" class="form-label">New password</label>
-              <input id="new" name="new" type="password" autocomplete="new-password" class="form-control" required [(ngModel)]="newPassword"></div>
-            <div class="mb-4"><label for="confirm" class="form-label">Confirm new password</label>
-              <input id="confirm" name="confirm" type="password" autocomplete="new-password" class="form-control" required [(ngModel)]="confirmation"></div>
-            <button class="btn btn-primary w-100" [disabled]="form.invalid || busy()" type="submit">Update password</button>
-          </form>
-          <button class="btn btn-link px-0 mt-3" type="button" (click)="logout()">Sign out</button>
+    <main class="container-fluid min-vh-100 d-flex align-items-center justify-content-center bg-body-tertiary py-5">
+      <div class="row justify-content-center w-100">
+        <div class="col-12 col-sm-10 col-md-8 col-lg-6 col-xl-5">
+          <p class="text-center text-primary fw-bold fs-4 mb-3">NexaLink</p>
+          <section class="card border-0 shadow-sm" aria-labelledby="change-title">
+            <div class="card-body p-4 p-md-5">
+              <h1 id="change-title" class="h3 mb-2">Change your password</h1>
+              <p class="text-body-secondary mb-4">Set a new password to continue.</p>
+              @if (error()) {
+                <div class="alert alert-danger" role="alert" aria-live="assertive">{{ error() }}</div>
+              }
+              <form (ngSubmit)="submit()" #form="ngForm" novalidate>
+                <app-form-field label="Current password" controlId="current-password" [required]="true"
+                  [error]="currentControl.invalid && (currentControl.touched || form.submitted) ? 'Enter your current password.' : ''">
+                  <input id="current-password" name="currentPassword" type="password" autocomplete="current-password"
+                    class="form-control" required [(ngModel)]="currentPassword" #currentControl="ngModel">
+                </app-form-field>
+                <div class="mt-3">
+                  <app-form-field label="New password" controlId="new-password" [required]="true"
+                    hint="Use at least 8 characters. Avoid common passwords and your username. Your last 3 passwords cannot be reused."
+                    [error]="newControl.invalid && (newControl.touched || form.submitted) ? 'Enter a new password.' : ''">
+                    <input id="new-password" name="newPassword" type="password" autocomplete="new-password"
+                      class="form-control" required [(ngModel)]="newPassword" #newControl="ngModel">
+                  </app-form-field>
+                </div>
+                <div class="mt-3">
+                  <app-form-field label="Confirm new password" controlId="confirm-password" [required]="true"
+                    [error]="confirmControl.invalid && (confirmControl.touched || form.submitted) ? 'Confirm your new password.' : passwordsMatch() ? '' : 'The new passwords do not match.'">
+                    <input id="confirm-password" name="confirmation" type="password" autocomplete="new-password"
+                      class="form-control" required [(ngModel)]="confirmation" #confirmControl="ngModel">
+                  </app-form-field>
+                </div>
+                <button class="btn btn-primary w-100 mt-4" [disabled]="form.invalid || !passwordsMatch() || busy()"
+                  [attr.aria-busy]="busy()" type="submit">
+                  @if (busy()) {
+                    <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+                    Updating password…
+                  } @else {
+                    Update password
+                  }
+                </button>
+              </form>
+              <button class="btn btn-link px-0 mt-3" type="button" (click)="logout()">Sign out</button>
+            </div>
+          </section>
         </div>
-      </section>
+      </div>
     </main>`
 })
 export class ChangePasswordComponent {
@@ -38,8 +67,10 @@ export class ChangePasswordComponent {
   readonly busy = signal(false);
   readonly error = signal('');
 
+  passwordsMatch(): boolean { return this.newPassword === this.confirmation; }
+
   async submit(): Promise<void> {
-    if (this.newPassword !== this.confirmation) { this.error.set('The new passwords do not match.'); return; }
+    if (!this.passwordsMatch()) return;
     this.busy.set(true);
     this.error.set('');
     try {

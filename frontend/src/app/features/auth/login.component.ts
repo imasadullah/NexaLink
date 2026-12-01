@@ -3,28 +3,49 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { AuthService } from '../../core/auth.service';
+import { FormFieldComponent } from '../../shared/form-field.component';
 
 @Component({
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, FormFieldComponent],
   template: `
-    <main class="container min-vh-100 d-flex align-items-center justify-content-center py-5">
-      <section class="card shadow-sm w-100" style="max-width: 28rem" aria-labelledby="login-title">
-        <div class="card-body p-4 p-md-5">
-          <p class="text-primary text-uppercase small fw-semibold mb-2">NexaLink</p>
-          <h1 id="login-title" class="h3 mb-4">Sign in</h1>
-          @if (error()) { <div class="alert alert-danger" role="alert">{{ error() }}</div> }
-          <form (ngSubmit)="submit()" #form="ngForm">
-            <div class="mb-3"><label for="username" class="form-label">Username</label>
-              <input id="username" name="username" class="form-control" autocomplete="username" required [(ngModel)]="username"></div>
-            <div class="mb-4"><label for="password" class="form-label">Password</label>
-              <input id="password" name="password" type="password" class="form-control" autocomplete="current-password" required [(ngModel)]="password"></div>
-            <button class="btn btn-primary w-100" type="submit" [disabled]="form.invalid || busy()">
-              {{ busy() ? 'Signing in…' : 'Sign in' }}
-            </button>
-          </form>
+    <main class="container-fluid min-vh-100 d-flex align-items-center justify-content-center bg-body-tertiary py-5">
+      <div class="row justify-content-center w-100">
+        <div class="col-12 col-sm-10 col-md-7 col-lg-5 col-xl-4">
+          <p class="text-center text-primary fw-bold fs-4 mb-3">NexaLink</p>
+          <section class="card border-0 shadow-sm" aria-labelledby="login-title">
+            <div class="card-body p-4 p-md-5">
+              <h1 id="login-title" class="h3 mb-4">Sign in</h1>
+              @if (error()) {
+                <div class="alert alert-danger" role="alert" aria-live="assertive">{{ error() }}</div>
+              }
+              <form (ngSubmit)="submit()" #form="ngForm" novalidate>
+                <app-form-field label="Username" controlId="username" [required]="true"
+                  [error]="usernameControl.invalid && (usernameControl.touched || form.submitted) ? 'Enter your username.' : ''">
+                  <input id="username" name="username" class="form-control" autocomplete="username"
+                    required [(ngModel)]="username" #usernameControl="ngModel">
+                </app-form-field>
+                <div class="mt-3">
+                  <app-form-field label="Password" controlId="password" [required]="true"
+                    [error]="passwordControl.invalid && (passwordControl.touched || form.submitted) ? 'Enter your password.' : ''">
+                    <input id="password" name="password" type="password" class="form-control"
+                      autocomplete="current-password" required [(ngModel)]="password" #passwordControl="ngModel">
+                  </app-form-field>
+                </div>
+                <button class="btn btn-primary w-100 mt-4" type="submit"
+                  [disabled]="form.invalid || busy()" [attr.aria-busy]="busy()">
+                  @if (busy()) {
+                    <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+                    Signing in…
+                  } @else {
+                    Sign in
+                  }
+                </button>
+              </form>
+            </div>
+          </section>
         </div>
-      </section>
+      </div>
     </main>`
 })
 export class LoginComponent {

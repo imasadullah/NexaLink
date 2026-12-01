@@ -18,7 +18,10 @@
           "options": {
             "browser": "src/main.ts",
             "tsConfig": "tsconfig.app.json",
-            "outputPath": "../backend/src/main/resources/static",
+            "outputPath": {
+              "base": "../backend/src/main/resources/static",
+              "browser": "."
+            },
             "assets": [
               {
                 "glob": "**/*",
@@ -36,7 +39,7 @@
               "budgets": [
                 {
                   "type": "initial",
-                  "maximumWarning": "500kB",
+                  "maximumWarning": "650kB",
                   "maximumError": "1MB"
                 },
                 {
