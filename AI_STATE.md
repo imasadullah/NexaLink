@@ -30,9 +30,9 @@
 
 ## 3. Status
 - Current phase: P0 Foundation.
-- Last completed task: T-009 — frontend shell and core services, including CSP and browser acceptance follow-up.
-- In progress: T-009b-1 item 1 — forced-password-change session endpoint.
-- Next 3 tasks: T-010 user and role management API, T-011 user and role management UI and profile, T-012 settings and system health basics.
+- Last completed task: T-009b-1 (item 1 only).
+- In progress: none.
+- Next 3 tasks: (1) T-010 part 1 (roles, permissions, permission cache, role_version), (2) T-010 part 2 (users, sessions, last-Owner, audit endpoints), (3) T-009c deferred security fixes (section 10), then T-011. T-011 must not start before deferred fixes a, c, e, j (section 10) are done.
 
 ## 4. Completed tasks
 - T-001 — Spring Boot/Angular skeleton, loopback service, local Bootstrap assets, Maven Wrapper, pinned versions and corrected DOC map; files under `backend/`, `frontend/`, `.gitignore`, `AI_PROJECT_BRIEF.md`, `docs/decision-log-errata-and-risk-register.md`.
@@ -45,15 +45,10 @@
 - T-008 — no-web `bootstrap-admin` command, transactional business and Owner creation, force-change password, recovery-code hash, secret-free audit, and rerun refusal. Seeds all 11 DOC-09 sequences and every DOC-09 default setting in existing tables; MySQL test asserts values, first customer number, and provisioning invariants. Updated DOC-18 and E-16 in DOC-19. `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` passed with 44 tests against `nexalink_test`.
 - T-008 E-17 acceptance follow-up — web-only controllers, filters, interceptors, exception advice, endpoint scan, security headers, and loopback Host validation load only in servlet mode; full no-web startup test and web-mode undeclared-endpoint scan test added. DOC-18 requires command-mode startup; DOC-19 records E-17. DB-backed package passed with 46 tests and built the JAR against `nexalink_test`; no bootstrap provisioning was run.
 - T-009 — frontend shell and core services, including strict CSP and local static serving. User confirmed a real-browser console check had no CSP errors and approved the look. Manual results for TC-AUTH-008 logout/Back/refresh; cookie HttpOnly/SameSite/Secure flags; empty browser storage; CSRF header on POST; weak-password message; timeout warning/continue/expiry; and `/auth/session` 403 were not supplied (the result fields remain unfilled). Fresh DB-backed `./mvnw package` passed with 47 tests; `CI=true npm run build` passed at 619.62 kB; `npm test -- --watch=false` passed 13 tests. See checkpoint for the stale-build note and verification procedure.
+- T-009b-1 item 1 — forced-password-change users can inspect session without extending idle time; `SessionAuthenticationFilter.java`, `AuthServiceTest.java`. Committed as `c7adb23`; owner DB-backed build result not supplied.
 
 ## 5. In-progress checkpoint
-Task: T-009b-1 (one-off security follow-up); currently item 1 only.
-Done: item 1 permits forced-password-change users to GET `/api/v1/auth/session`; filter continues to authenticate with `touch=false`. Added a DB-backed test asserting session GET passes, `last_activity_at` is unchanged, and another API route remains 403. Baseline frontend build passed (619.62 kB); frontend tests passed (13 tests).
-Verification: one DB-backed `./mvnw package` attempt failed during Flyway/MySQL connection with `Connection refused` on local port 49480 in this sandbox. Treat as connectivity limitation, not a code failure; user will run DB-backed package after each checkpoint. No backend tests have yet run to completion after this change. Run `git diff --check` and attempt the focused backend test/build only after user provides reachable DB verification if needed.
-Remaining: items 2–7 of T-009b-1, in the order specified in the task note. Do not start T-010 or Session 2 items.
-Uncommitted files: `AI_STATE.md`, `backend/src/main/java/com/nexalink/isp/identity/api/SessionAuthenticationFilter.java`, `backend/src/test/java/com/nexalink/isp/identity/AuthServiceTest.java` (plus generated frontend static bundle; check git status).
-Current problem: DB-backed verification unavailable from this sandbox; no code issue established.
-Exact next action: report item 1 checkpoint and await user's DB-backed build results before continuing to item 2.
+No task in progress. T-009b-1 item 1 is done and committed (c7adb23). Items 2-7 were intentionally NOT done; they are replaced by the Deferred fixes list in section 10.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied. No `.zshrc` change was needed; database variables are loaded from the external mode-600 env file.
@@ -95,3 +90,17 @@ Exact next action: report item 1 checkpoint and await user's DB-backed build res
 - `frontend/src/app/core/toast.service.ts`, `confirm.service.ts`, and `frontend/src/app/shared/*-host.component.ts` — T-009 notifications and confirmation UI.
 - `backend/src/main/resources/static/` — frontend production bundle generated at the root by `CI=true npm run build` so Spring serves the index and its relative assets together.
 - `docs/decision-log-errata-and-risk-register.md` — decisions; D-041 version policy.
+
+## 10. Deferred fixes (NOT done; before T-011 / go-live)
+a) Wrong password in change-password and reauthenticate must count toward lockout (add noRollbackFor so counters survive); a lock ends the user's sessions.
+b) Inactive-account status is revealed only after a correct password (locked response accepted as risk D-044).
+c) Single-session rule: login ends ALL other sessions of any user and the session of an incoming cookie (DOC-06 section 1).
+d) Login input hardening: usernames over 32 chars overflow audit_log.username -> 500; very long passwords; missing fields must return 400, not 500.
+e) CSRF and session filters use raw getRequestURI: normalize paths (//api, /./, ;x=1, trailing slash, %2e) with real-HTTP tests.
+f) Tests: @PublicEndpoint allowlist (login, csrf, ping only); permission codes exist in DB; denied-user 403; role_version cache invalidation; cookie-flags HTTP test.
+g) RequestSecurityFilter runs first so filter-generated 401/403 carry CSP, nosniff, no-store and correlation id; one shared standard JSON error writer.
+h) Audit rows use the request correlation id.
+i) Session idle/absolute/reauth timeouts must read session.* settings (needed by T-012); clamp idle to absolute.
+j) Frontend: error.interceptor must log out only for AUTH_SESSION_EXPIRED, AUTH_SUPERSEDED, AUTHENTICATION_REQUIRED (not on a wrong current password); authGuard calls inject() after await (breaks at first route with data.permission); SessionManager needs a 1-second countdown and server-provided absoluteSecondsRemaining; single-flight CSRF refresh.
+k) Smaller: password min/max from settings and 72-byte rule; index.html no-cache; session cookie without Max-Age; public ids instead of sessionId/employeeId in Profile; Permissions-Policy and CORP headers; audit append-only needs a separate DB account (risk for T-038).
+T-009 manual acceptance (TC-AUTH-008 Back after logout, cookie flags, CSRF header, timeout test) was never reported; still open.

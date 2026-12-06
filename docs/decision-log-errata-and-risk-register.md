@@ -59,6 +59,8 @@
 | E-16 | DOC-09 §7.2–7.5; DOC-18 T-008, T-013, T-020, T-041 | T-013 owns Flyway migrations/seeds for `payment_method` (§7.2) and charge types (§7.3); T-020 owns the `attachment_category` table/seeds (§7.5); T-041 owns the `complaint_category` table/seeds (§7.4). Units PIECE, METER, VISIT and item categories are fixed code enums. Reference seeds use Flyway, not bootstrap, so replacement-laptop restores retain them. T-008 seeds only existing tables: all number sequences (§4), all default settings (§5) in their existing settings tables, business timezone/currency/deployment ID/initialized time, and business, Owner, recovery code and audit. Seeds are idempotent and never overwrite existing rows. |
 | E-17 | DOC-18 T-008; bootstrap command startup | Acceptance tested the bootstrap service but not command-mode application startup, so web-only beans requiring `RequestMappingHandlerMapping` prevented the no-web command context from starting. Load web controllers, filters, interceptors, exception advice, security headers, loopback Host validation and endpoint declaration scan only in servlet web applications. Preserve the endpoint scan's startup failure for undeclared endpoints in web mode; T-008 acceptance includes starting in command mode without a web server or scheduled jobs. |
 | E-18 | DOC-15 §4.3; DOC-18 T-009 | Add the CSP policy in D-043 to allow Angular runtime styles. T-009 acceptance includes checking a real browser with the console open and seeing no CSP errors. Any CSP change must be checked in a browser. |
+| E-20 | DOC-18 T-010; DOC-16 | Recovery-code password reset is NOT part of T-010; it becomes task T-010b. Vendor token and local reset command move to the licensing phase. |
+| Deferred-fix note | AI_STATE.md §10 | E-18/E-19 are reserved for the auth fixes in AI_STATE section 10 and are not done yet. |
 
 ## 3. Decision Log (additions to DOC-01 §10 and DOC-04 §11)
 
@@ -82,6 +84,8 @@
 | D-041 | Pin runtime, build-tool, framework, and direct dependency versions using exact manifests and committed lockfiles/wrapper configuration. Select versions from official sources at task start; upgrade pins as an explicit reviewed change and rerun builds/tests. Do not use floating `latest` versions in project configuration. | Accepted (T-001) |
 | D-042 | Lockout uses `security.lockout_max_attempts` (default 5) and `security.lockout_minutes` (default 15) from DOC-09 §5. The first lock lasts the configured base duration; each further consecutive lockout doubles it, capped at 240 minutes. Consecutive lockouts reset after successful login or Owner unlock. Owner unlock also clears failed attempts and the active lock timestamp. | Accepted (T-005) |
 | D-043 | Use `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'`. The style allowance permits Angular-generated component `<style>` elements and style attributes; script execution remains self-only with no `unsafe-inline` or `unsafe-eval`. Keep all app resources local and check every CSP change in a real browser with the console open. | Accepted (T-009) |
+| D-044 | The locked-account response is distinguishable from a wrong password; accepted risk for v1 (single-laptop, localhost only). | Accepted |
+| D-045 | Lockout can be used as denial of service against a user and can reach 240 minutes; accepted risk, recorded for review. | Accepted |
 
 ## 4. Open Questions (status)
 
