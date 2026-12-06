@@ -20,7 +20,6 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class AuthService {
@@ -37,13 +36,15 @@ public class AuthService {
     private final SecureRandom random = new SecureRandom();
     private final PasswordPolicy passwordPolicy = new PasswordPolicy();
     private final AuditService audit;
-    private final Map<Long, CachedPermissions> permissionCache = new ConcurrentHashMap<>();
+    private final PermissionCache permissionCache;
 
-    public AuthService(JdbcTemplate jdbc, PasswordHasher passwords, Clock clock, AuditService audit) {
+    public AuthService(JdbcTemplate jdbc, PasswordHasher passwords, Clock clock, AuditService audit,
+                       PermissionCache permissionCache) {
         this.jdbc = jdbc;
         this.passwords = passwords;
         this.clock = clock;
         this.audit = audit;
+        this.permissionCache = permissionCache;
     }
 
     @Transactional(noRollbackFor = AuthException.class)
@@ -245,20 +246,15 @@ public class AuthService {
         List<String> roles = jdbc.query("SELECT r.name FROM user_role ur JOIN role r ON r.id=ur.role_id " +
                 "WHERE ur.user_id=? AND r.active=TRUE ORDER BY r.name", (rs, n) -> rs.getString(1), userId);
         long roleVersion = ((Number) user.get("role_version")).longValue();
-        CachedPermissions cached = permissionCache.get(userId);
-        if (cached == null || cached.roleVersion() != roleVersion) {
-            List<Permission> permissions = jdbc.query("SELECT DISTINCT p.code, rp.data_scope FROM user_role ur " +
+        List<Permission> permissions = permissionCache.get(userId, roleVersion, () -> jdbc.query("SELECT DISTINCT p.code, rp.data_scope FROM user_role ur " +
                         "JOIN role r ON r.id=ur.role_id AND r.active=TRUE JOIN role_permission rp ON rp.role_id=r.id " +
                         "JOIN permission p ON p.id=rp.permission_id WHERE ur.user_id=? ORDER BY p.code, rp.data_scope",
-                (rs, n) -> new Permission(rs.getString(1), rs.getString(2)), userId);
-            cached = new CachedPermissions(roleVersion, permissions);
-            permissionCache.put(userId, cached);
-        }
+                (rs, n) -> new Permission(rs.getString(1), rs.getString(2)), userId));
         Instant reauthAt = instant(user.get("reauth_at"));
         boolean recentlyAuthenticated = reauthAt != null && !reauthAt.plus(REAUTH_WINDOW).isBefore(clock.instant());
         return new Profile((String) user.get("public_id"), (String) user.get("username"),
                 (String) user.get("full_name"), user.get("employee_id") == null ? null : user.get("employee_id").toString(),
-                roles, cached.permissions(), Boolean.TRUE.equals(user.get("must_change_password")), sessionId,
+                roles, permissions, Boolean.TRUE.equals(user.get("must_change_password")), sessionId,
                 recentlyAuthenticated,
                 instant(user.get("created_at")), instant(user.get("last_activity_at")), idle, absolute);
     }
@@ -319,7 +315,6 @@ public class AuthService {
     }
 
     public record LoginResult(String token, Profile profile) {}
-    private record CachedPermissions(long roleVersion, List<Permission> permissions) {}
     public record Profile(String id, String username, String fullName, String employeeId, List<String> roles,
                           List<Permission> permissions, boolean mustChangePassword, long sessionId, boolean recentlyAuthenticated,
                           Instant createdAt, Instant lastActivityAt, Instant idleExpiresAt, Instant absoluteExpiresAt) {}

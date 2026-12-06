@@ -2,6 +2,7 @@ package com.nexalink.isp.identity;
 
 import com.nexalink.isp.identity.application.AuthException;
 import com.nexalink.isp.identity.application.AuthService;
+import com.nexalink.isp.identity.application.PermissionCache;
 import com.nexalink.isp.audit.AuditService;
 import com.nexalink.isp.common.api.ApiValidationException;
 import com.nexalink.isp.identity.api.SessionAuthenticationFilter;
@@ -119,7 +120,7 @@ class AuthServiceTest {
         setSystemSetting("security.lockout_max_attempts", "3");
         removeSystemSetting("security.lockout_minutes");
         MutableClock clock = new MutableClock(Instant.now());
-        AuthService clockAuth = new AuthService(jdbc, passwords, clock, audit);
+        AuthService clockAuth = new AuthService(jdbc, passwords, clock, audit, new PermissionCache());
         int[] expectedMinutes = {15, 30, 60, 120, 240, 240};
 
         for (int expected : expectedMinutes) {
