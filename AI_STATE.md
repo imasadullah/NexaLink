@@ -31,7 +31,7 @@
 ## 3. Status
 - Current phase: P0 Foundation.
 - Last completed task: T-009 — frontend shell and core services, including CSP and browser acceptance follow-up.
-- In progress: none.
+- In progress: T-009b-1 item 1 — forced-password-change session endpoint.
 - Next 3 tasks: T-010 user and role management API, T-011 user and role management UI and profile, T-012 settings and system health basics.
 
 ## 4. Completed tasks
@@ -47,14 +47,13 @@
 - T-009 — frontend shell and core services, including strict CSP and local static serving. User confirmed a real-browser console check had no CSP errors and approved the look. Manual results for TC-AUTH-008 logout/Back/refresh; cookie HttpOnly/SameSite/Secure flags; empty browser storage; CSRF header on POST; weak-password message; timeout warning/continue/expiry; and `/auth/session` 403 were not supplied (the result fields remain unfilled). Fresh DB-backed `./mvnw package` passed with 47 tests; `CI=true npm run build` passed at 619.62 kB; `npm test -- --watch=false` passed 13 tests. See checkpoint for the stale-build note and verification procedure.
 
 ## 5. In-progress checkpoint
-Task: T-009 — CSP and browser acceptance follow-up (complete).
-Done: set `inlineCritical: false`; added D-043 CSP with strict script-src and inline styles only; added a real HTTP root-response integration test; switched Spring static serving to `classpath:/static/`; converted shell to Bootstrap utilities and fixed the `NNexaLink` rendering. DOC-15/DOC-19 and backlog acceptance updated. User reports real-browser console had no CSP errors and approves the look. Manual acceptance results remain unreported for: TC-AUTH-008 logout/Back/refresh; cookie HttpOnly, SameSite and Secure flags; empty storage; CSRF header on POST; weak-password message; timeout warning/continue/expiry; and `/auth/session` 403 method/body/page or whether it recurred.
-Verification: fresh DB-backed `./mvnw package` passed, 47 tests including root HTTP header/index assertions; `CI=true npm run build` passed at 619.62 kB; `npm test -- --watch=false` passed, 13 tests; resource scan found no app external URLs, Google Fonts, CDN, analytics, `@import`, inline script, or event handler in built index/auth/shell; `git diff --check` passed before this handoff. 700 kB warning budget has 80.38 kB (~13%) headroom; 1 MB error ceiling unchanged.
-Stale-build note: old static files or a running old backend caused a stale-build false alarm. After changing static output or CSP, run `./mvnw clean` and inspect in a private browser window.
-Remaining: none for T-009. Do not start T-010 in this session.
-Uncommitted files: `AI_STATE.md` (this acceptance and verification handoff only).
-Current problem: none.
-Exact next action: commit the T-009 handoff using the command below; begin T-010 only in a later session.
+Task: T-009b-1 (one-off security follow-up); currently item 1 only.
+Done: item 1 permits forced-password-change users to GET `/api/v1/auth/session`; filter continues to authenticate with `touch=false`. Added a DB-backed test asserting session GET passes, `last_activity_at` is unchanged, and another API route remains 403. Baseline frontend build passed (619.62 kB); frontend tests passed (13 tests).
+Verification: one DB-backed `./mvnw package` attempt failed during Flyway/MySQL connection with `Connection refused` on local port 49480 in this sandbox. Treat as connectivity limitation, not a code failure; user will run DB-backed package after each checkpoint. No backend tests have yet run to completion after this change. Run `git diff --check` and attempt the focused backend test/build only after user provides reachable DB verification if needed.
+Remaining: items 2–7 of T-009b-1, in the order specified in the task note. Do not start T-010 or Session 2 items.
+Uncommitted files: `AI_STATE.md`, `backend/src/main/java/com/nexalink/isp/identity/api/SessionAuthenticationFilter.java`, `backend/src/test/java/com/nexalink/isp/identity/AuthServiceTest.java` (plus generated frontend static bundle; check git status).
+Current problem: DB-backed verification unavailable from this sandbox; no code issue established.
+Exact next action: report item 1 checkpoint and await user's DB-backed build results before continuing to item 2.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied. No `.zshrc` change was needed; database variables are loaded from the external mode-600 env file.

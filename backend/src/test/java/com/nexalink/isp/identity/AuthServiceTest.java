@@ -193,6 +193,34 @@ class AuthServiceTest {
     }
 
     @Test
+    void forcedPasswordChangeAllowsSessionGetWithoutTouchingIdleTimer() throws Exception {
+        createUser();
+        jdbc.update("UPDATE app_user SET must_change_password=TRUE WHERE username_normalized=?", username);
+        AuthService.LoginResult login = auth.login(username, "Safe synthetic pass 29", "test-agent");
+        Instant originalActivity = jdbc.queryForObject("SELECT last_activity_at FROM user_session WHERE id=?",
+                (rs, row) -> rs.getTimestamp(1).toInstant(), login.profile().sessionId());
+
+        MockHttpServletRequest sessionRequest = request("/api/v1/auth/session");
+        sessionRequest.setMethod("GET");
+        sessionRequest.setCookies(new Cookie("NEXALINK_SESSION", login.token()));
+        MockHttpServletResponse sessionResponse = new MockHttpServletResponse();
+        MockFilterChain sessionChain = new MockFilterChain();
+        sessionFilter.doFilter(sessionRequest, sessionResponse, sessionChain);
+
+        assertEquals(200, sessionResponse.getStatus());
+        assertSame(sessionRequest, sessionChain.getRequest());
+        assertEquals(originalActivity, jdbc.queryForObject("SELECT last_activity_at FROM user_session WHERE id=?",
+                (rs, row) -> rs.getTimestamp(1).toInstant(), login.profile().sessionId()));
+
+        MockHttpServletRequest blocked = request("/api/v1/customers");
+        blocked.setCookies(new Cookie("NEXALINK_SESSION", login.token()));
+        MockHttpServletResponse blockedResponse = new MockHttpServletResponse();
+        sessionFilter.doFilter(blocked, blockedResponse, new MockFilterChain());
+        assertEquals(403, blockedResponse.getStatus());
+        assertTrue(blockedResponse.getContentAsString().contains("AUTH_PASSWORD_CHANGE_REQUIRED"));
+    }
+
+    @Test
     void supersededSessionIsRejectedAndRecordedInLoginHistory() {
         createUser();
         AuthService.LoginResult first = auth.login(username, "Safe synthetic pass 29", "test-agent");

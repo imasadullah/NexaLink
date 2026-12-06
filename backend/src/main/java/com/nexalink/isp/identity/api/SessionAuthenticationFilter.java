@@ -53,6 +53,6 @@ public class SessionAuthenticationFilter extends OncePerRequestFilter {
 
     private boolean allowedDuringForcedChange(String path) {
         return path.equals("/api/v1/auth/change-password") || path.equals("/api/v1/auth/logout")
-                || path.equals("/api/v1/auth/me");
+                || path.equals("/api/v1/auth/me") || path.equals("/api/v1/auth/session");
     }
 }
