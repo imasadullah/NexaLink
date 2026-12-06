@@ -11,3 +11,7 @@ frontend/dist/
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# One-off architecture review export
+review-export/
+review-export-2/
