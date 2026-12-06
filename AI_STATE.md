@@ -31,8 +31,8 @@
 ## 3. Status
 - Current phase: P0 Foundation.
 - Last completed task: T-009b-1 (item 1 only).
-- In progress: none.
-- Next 3 tasks: (1) T-010 part 1 (roles, permissions, permission cache, role_version), (2) T-010 part 2 (users, sessions, last-Owner, audit endpoints), (3) T-009c deferred security fixes (section 10), then T-011. T-011 must not start before deferred fixes a, c, e, j (section 10) are done.
+- In progress: T-010 part 1 — permission cache extraction checkpoint; role APIs remain.
+- Next 3 tasks: (1) finish T-010 part 1 role APIs, permissions, cache and role_version, (2) T-010 part 2 (users, sessions, last-Owner, audit endpoints), (3) T-009c deferred security fixes (section 10), then T-011. T-011 must not start before deferred fixes a, c, e, j (section 10) are done.
 
 ## 4. Completed tasks
 - T-001 — Spring Boot/Angular skeleton, loopback service, local Bootstrap assets, Maven Wrapper, pinned versions and corrected DOC map; files under `backend/`, `frontend/`, `.gitignore`, `AI_PROJECT_BRIEF.md`, `docs/decision-log-errata-and-risk-register.md`.
@@ -48,7 +48,15 @@
 - T-009b-1 item 1 — forced-password-change users can inspect session without extending idle time; `SessionAuthenticationFilter.java`, `AuthServiceTest.java`. Committed as `c7adb23`; owner DB-backed build result not supplied.
 
 ## 5. In-progress checkpoint
-No task in progress. T-009b-1 item 1 is done and committed (c7adb23). Items 2-7 were intentionally NOT done; they are replaced by the Deferred fixes list in section 10.
+Task: T-010 part 1 (roles, permissions, permission cache).
+Done so far: reviewed T-010 row, DOC-11 §4.1, DOC-12 §4, DOC-06 role requirements, and DOC-19; confirmed full task exceeds about 8 files. DOC names use unprefixed filenames in this repository.
+Remaining:
+1. Extract role-version-keyed permission cache from AuthService into a dedicated component.
+2. Implement role/permission endpoints, authorization rules, auditing and cache invalidation.
+3. Add TC-USR-001–005 role tests, DOC-12 matrix and permission-code declaration test.
+Uncommitted files: none from this T-010 checkpoint.
+Current problem: planned first coherent slice not yet implemented; scope remains larger than the session file cap.
+Exact next action: implement and verify cache extraction within eight files, then continue role API work in the next checkpoint.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied. No `.zshrc` change was needed; database variables are loaded from the external mode-600 env file.
