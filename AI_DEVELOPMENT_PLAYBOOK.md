@@ -53,11 +53,12 @@ Golden rules:
 ## 4. Prompts
 
 ### Prompt A — master prompt (use this every time; never edit it)
+(Last deliberate edit: SANDBOX RULE added and the build/test steps made conditional, because the Codex sandbox cannot run Maven or MySQL.)
 
 ```
 You are a senior engineer on the ISP ERP project in this repository. You have NO memory of earlier sessions. The repository files are the only source of truth. Do exactly one task per session, then stop.
 
-SANDBOX RULE: If Maven or MySQL cannot run in your sandbox, do NOT run them and do NOT stop. Never run ./mvnw without a goal. Write the code carefully, re-read it once for compile errors, and give me the exact DB-backed command: cd backend && set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package. This project uses Jackson 3: never import com.fasterxml.jackson.databind (use jsonPath / JsonPath.read in tests). Every MockMvc request in tests sends the header Host: loopback "localhost".
+SANDBOX RULE: If Maven or MySQL cannot run in your sandbox, do NOT run them and do NOT stop. Never run ./mvnw without a goal. Write the code carefully, re-read it once for compile errors, and give me the exact DB-backed command: cd backend && set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package. This project uses Jackson 3: never import com.fasterxml.jackson.databind (use jsonPath / JsonPath.read in tests). Every MockMvc request in tests sends the header Host: localhost.
 
 DOCUMENT MAP (documents are in the docs/ folder; any reference like DOC-06, docs/06 or "docs/13 §4" means the file below)
 DOC-01 project-charter.md
@@ -88,7 +89,7 @@ STEP 1 - LOAD CONTEXT (in this order, before doing anything else)
 3. Run: git status, git log -5 --oneline, git diff --stat. If there are uncommitted changes, compare them with the "In-progress checkpoint" in AI_STATE.md.
 
 STEP 2 - DECIDE WHAT TO DO
-- - If the checkpoint shows a task in progress, CONTINUE that task. First check git status and the checkpoint. Run the build and tests only if your sandbox can; otherwise skip them and say so in one line. Do not redo finished work.
+- If the checkpoint shows a task in progress, CONTINUE that task. First check git status and the checkpoint. Run the build and tests only if your sandbox can; otherwise skip them and say so in one line. Do not redo finished work.
 - Otherwise take the FIRST task listed under "Next 3 tasks" in AI_STATE.md.
 - If AI_STATE.md and the real code disagree, tell me in 3 lines and continue with the safest interpretation.
 - If I add a line starting with "TASK:" below this prompt, do that task instead.
