@@ -61,6 +61,7 @@ class RoleQueryControllerTest {
             jdbc.update("DELETE FROM audit_log WHERE username=?", username);
             jdbc.update("DELETE FROM login_history WHERE username_attempted=?", username);
             jdbc.update("DELETE s FROM user_session s JOIN app_user u ON u.id=s.user_id WHERE u.username_normalized=?", username);
+            jdbc.update("DELETE FROM user_role WHERE assigned_by=(SELECT id FROM app_user WHERE username_normalized=?)", username);
             jdbc.update("DELETE ur FROM user_role ur JOIN app_user u ON u.id=ur.user_id WHERE u.username_normalized=?", username);
             jdbc.update("DELETE FROM app_user WHERE username_normalized=?", username);
         }
@@ -374,6 +375,61 @@ class RoleQueryControllerTest {
                 .forEach(code -> assertEquals(1,
                         jdbc.queryForObject("SELECT COUNT(*) FROM permission WHERE code=?", Integer.class, code),
                         "Missing seeded permission " + code));
+    }
+
+    @Test
+    void userApiCreatesListsUpdatesAndAssignsRolesWithVersionBump() throws Exception {
+        Session owner = ownerSession();
+        String targetName = "managed" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+        extraUsernames.add(targetName);
+        var created = mvc.perform(post("/api/v1/users").header("Host", "localhost")
+                        .cookie(owner.sessionCookie(), owner.csrfCookie()).header("X-CSRF-Token", owner.csrf())
+                        .contentType("application/json").content("{\"username\":\""+targetName+"\",\"fullName\":\"Managed Test User\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse();
+        String publicId = com.jayway.jsonpath.JsonPath.read(created.getContentAsString(), "$.user.publicId");
+        String temporaryPassword = com.jayway.jsonpath.JsonPath.read(created.getContentAsString(), "$.temporaryPassword");
+        assertTrue(temporaryPassword.length() >= 16);
+        String passwordHash = jdbc.queryForObject("SELECT password_hash FROM app_user WHERE public_id=?", String.class, publicId);
+        assertTrue(passwords.matches(temporaryPassword, passwordHash));
+
+        mvc.perform(get("/api/v1/users").header("Host", "localhost")
+                        .cookie(owner.sessionCookie(), owner.csrfCookie()).param("q",targetName).param("status","ACTIVE"))
+                .andExpect(status().isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.total").value(1))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.items[0].publicId").value(publicId));
+
+        mvc.perform(put("/api/v1/users/{id}",publicId).header("Host", "localhost")
+                        .cookie(owner.sessionCookie(), owner.csrfCookie()).header("X-CSRF-Token", owner.csrf())
+                        .contentType("application/json").content("{\"username\":\""+targetName+"\",\"fullName\":\"Updated User\",\"version\":0}"))
+                .andExpect(status().isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.version").value(1));
+        mvc.perform(put("/api/v1/users/{id}",publicId).header("Host", "localhost")
+                        .cookie(owner.sessionCookie(), owner.csrfCookie()).header("X-CSRF-Token", owner.csrf())
+                        .contentType("application/json").content("{\"username\":\""+targetName+"\",\"fullName\":\"Stale Update\",\"version\":0}"))
+                .andExpect(status().isConflict());
+
+        String roleId=jdbc.queryForObject("SELECT public_id FROM role WHERE name='Manager'",String.class);
+        mvc.perform(put("/api/v1/users/{id}/roles",publicId).header("Host", "localhost")
+                        .cookie(owner.sessionCookie(), owner.csrfCookie()).header("X-CSRF-Token", owner.csrf())
+                        .contentType("application/json").content("{\"roleIds\":[\""+roleId+"\"]}"))
+                .andExpect(status().isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.roles[0].publicId").value(roleId));
+        assertEquals(2,jdbc.queryForObject("SELECT role_version FROM app_user WHERE public_id=?",Integer.class,publicId));
+    }
+
+    @Test
+    void userActivationAndDeactivationAreAuditedAndChangeStatus() throws Exception {
+        Session owner=ownerSession();
+        String targetName="toggle"+UUID.randomUUID().toString().replace("-", "").substring(0,8);
+        extraUsernames.add(targetName);
+        var created=mvc.perform(post("/api/v1/users").header("Host","localhost")
+                        .cookie(owner.sessionCookie(),owner.csrfCookie()).header("X-CSRF-Token",owner.csrf())
+                        .contentType("application/json").content("{\"username\":\""+targetName+"\",\"fullName\":\"Toggle User\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse();
+        String publicId=com.jayway.jsonpath.JsonPath.read(created.getContentAsString(),"$.user.publicId");
+        mvc.perform(post("/api/v1/users/{id}/deactivate",publicId).header("Host","localhost")
+                        .cookie(owner.sessionCookie(),owner.csrfCookie()).header("X-CSRF-Token",owner.csrf()))
+                .andExpect(status().isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.status").value("INACTIVE"));
+        mvc.perform(post("/api/v1/users/{id}/activate",publicId).header("Host","localhost")
+                        .cookie(owner.sessionCookie(),owner.csrfCookie()).header("X-CSRF-Token",owner.csrf()))
+                .andExpect(status().isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.status").value("ACTIVE"));
     }
 
     private void createUser() {

@@ -17,11 +17,11 @@
 
 ## 3. Status
 - Phase: P0 Foundation. No task in progress.
-- Last completed: T-010 role half (1a-i, 1a-ii, 1b-1, 1b-2, 1b-3), owner verified DB-backed build: 61 tests, 0 failures. Commits: `e94a42c`, `8745cc7`/`bcf7f9e`, `45f0e84`, `237af66`, `51b41e4`.
+- Last completed: T-010 part 2a (user list/detail/create/update, activation, role assignment); DB-backed package: 63 tests, 0 failures/errors. Prior role half (1a-i, 1a-ii, 1b-1, 1b-2, 1b-3), owner verified builds. Commits: `e94a42c`, `8745cc7`/`bcf7f9e`, `45f0e84`, `237af66`, `51b41e4`.
 - Next 3 tasks:
-  1. T-010 part 2a: users API list/get/create/update (PUT with version and 409), active toggle, role assignment (no self role edit, `PERMISSION_ESCALATION`, same-transaction `role_version` bump), public UUIDs, temporary password (`SecureRandom`, >=16 chars, shown once, hash only, never in logs/audit), same-transaction audit, out-of-scope 404. User tests TC-USR-001..005.
-  2. T-010 part 2b: deactivate/reset-password/username change end target sessions; unlock/reset clear `failed_attempts`, `locked_until`, `consecutive_lockouts` (D-042); `LAST_OWNER_PROTECTED` using `SELECT ... FOR UPDATE` plus concurrency test; `@RequiresRecentAuth` on RA endpoints.
-  3. T-010 part 2c: align audit endpoints to DOC-11 (`/audit-logs`, `/login-history`, `userId`, `entityType`, `q` filters), then T-009c deferred fixes (section 10) in small sessions, then T-011.
+  1. T-010 part 2b: reset-password/unlock; clear lockout counters (D-042); serialize last-Owner protection with `SELECT ... FOR UPDATE` and add concurrency coverage; confirm recent-auth declarations.
+  2. T-010 part 2c: align audit endpoints to DOC-11 (`/audit-logs`, `/login-history`, `userId`, `entityType`, `q` filters).
+  3. T-009c deferred fixes (section 10), then T-011; T-011 remains blocked until deferred fixes a, c, e, j are done.
 - T-011 must not start before deferred fixes a, c, e, j are done. T-010b (recovery-code reset, E-20) stays later.
 
 ## 4. Completed tasks
@@ -34,9 +34,10 @@
 - T-010 1b-1: role create/update/delete, validation/version/protection/in-use rules, role-version bumps and audit; DB-backed tests passed (`45f0e84`).
 - T-010 1b-2: versioned recent-auth permission assignment, escalation/scope, protected Owner, dependency/self-edit/unknown-permission checks and audit; DB-backed tests passed (`237af66`).
 - T-010 1b-3: top-level `Permission(code, scope)`, references/tests updated, DOC-12 exact six-role/271-mapping matrix test; E-21 resolved `connection.package_change`; owner DB-backed package passed with 61 tests, 0 failures (`51b41e4`).
+- T-010 part 2a: added paginated user list/detail, create with one-time `SecureRandom` temporary password, versioned profile update, activation/deactivation, role assignment with escalation checks and role-version bump; DB-backed package passed (63 tests, 0 failures/errors).
 
 ## 5. In-progress checkpoint
-No task in progress. T-010 role half is done and owner-verified. Exact next action: begin T-010 part 2a in a new task session.
+No task in progress. T-010 part 2a is complete: user query/create/update, activate/deactivate, role assignment, permission declarations, temporary-password handling, audit writes, and API coverage. Remaining T-010 work is parts 2b and 2c. Exact next action: begin T-010 part 2b in a new task session.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied; DB variables are external and no `.zshrc` modification was needed for database configuration.
@@ -57,7 +58,7 @@ No task in progress. T-010 role half is done and owner-verified. Exact next acti
 
 ## 9. Key file map
 - `AI_PROJECT_BRIEF.md`; `docs/development-task-backlog.md`; `docs/decision-log-errata-and-risk-register.md` (project rules, task source, decisions).
-- `backend/src/main/java/com/nexalink/isp/identity/` (identity/auth); `identity/application/PermissionCache.java`, `Permission.java`, `identity/api/RoleQueryController.java`, `RoleCommandController.java`, `identity/application/RoleAdministrationService.java` (T-010 roles).
+- `backend/src/main/java/com/nexalink/isp/identity/` (identity/auth); `identity/application/PermissionCache.java`, `Permission.java`, user/role query and command controllers, `UserAdministrationService.java`, `RoleAdministrationService.java` (T-010 users/roles).
 - `backend/src/main/java/com/nexalink/isp/security/` (authorization/current user); `backend/src/main/java/com/nexalink/isp/audit/` (audit); `backend/src/main/java/com/nexalink/isp/identity/bootstrap/` (bootstrap).
 - `backend/src/main/resources/db/migration/` (Flyway); `backend/src/main/resources/static/` (Angular production output); `backend/src/main/resources/application.yml` (static serving).
 - Key tests: `identity/api/RoleQueryControllerTest.java`, `identity/application/PermissionCacheTest.java`, `security/EndpointDeclarationWebScanTest.java`, `BootstrapCommandApplicationTest.java`, `system/api/FrontendSecurityIntegrationTest.java` under `backend/src/test/java/com/nexalink/isp/`.
