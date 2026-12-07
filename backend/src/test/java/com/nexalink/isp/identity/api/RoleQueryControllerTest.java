@@ -37,6 +37,7 @@ class RoleQueryControllerTest {
     @Autowired RequestMappingHandlerMapping mappings;
     private String username;
     private final java.util.List<String> createdRoleIds = new java.util.ArrayList<>();
+    private final java.util.List<String> extraUsernames = new java.util.ArrayList<>();
 
     @AfterEach
     void cleanup() {
@@ -55,6 +56,13 @@ class RoleQueryControllerTest {
             jdbc.update("DELETE s FROM user_session s JOIN app_user u ON u.id=s.user_id WHERE u.username_normalized=?", username);
             jdbc.update("DELETE ur FROM user_role ur JOIN app_user u ON u.id=ur.user_id WHERE u.username_normalized=?", username);
             jdbc.update("DELETE FROM app_user WHERE username_normalized=?", username);
+        }
+        for (String extraUsername : extraUsernames) {
+            jdbc.update("DELETE FROM audit_log WHERE username=?", extraUsername);
+            jdbc.update("DELETE FROM login_history WHERE username_attempted=?", extraUsername);
+            jdbc.update("DELETE s FROM user_session s JOIN app_user u ON u.id=s.user_id WHERE u.username_normalized=?", extraUsername);
+            jdbc.update("DELETE ur FROM user_role ur JOIN app_user u ON u.id=ur.user_id WHERE u.username_normalized=?", extraUsername);
+            jdbc.update("DELETE FROM app_user WHERE username_normalized=?", extraUsername);
         }
     }
 
@@ -205,6 +213,89 @@ class RoleQueryControllerTest {
                         .header("X-CSRF-Token", csrf).contentType("application/json")
                         .content("{\"name\":\"No permission\"}"))
                 .andExpect(status().isForbidden());
+        String ownerId = jdbc.queryForObject("SELECT public_id FROM role WHERE name='ISP Owner'", String.class);
+        mvc.perform(put("/api/v1/roles/{id}/permissions", ownerId).header("Host", "localhost")
+                        .cookie(new jakarta.servlet.http.Cookie("NEXALINK_SESSION", token), new jakarta.servlet.http.Cookie("XSRF-TOKEN", csrf))
+                        .header("X-CSRF-Token", csrf).contentType("application/json")
+                        .content("{\"version\":0,\"permissions\":[]}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void setsPermissionsWithVersionBumpAuditAndAssignedUserRefresh() throws Exception {
+        Session session = ownerSession();
+        String roleId = createRole(session, "Permissioned " + UUID.randomUUID());
+        long rolePk = jdbc.queryForObject("SELECT id FROM role WHERE public_id=?", Long.class, roleId);
+        long userPk = jdbc.queryForObject("SELECT id FROM app_user WHERE username_normalized=?", Long.class, username);
+        String assignedUser = "assigned-" + UUID.randomUUID().toString().substring(0, 10);
+        extraUsernames.add(assignedUser);
+        Timestamp now = Timestamp.from(Instant.now());
+        jdbc.update("INSERT INTO app_user (public_id,username,username_normalized,full_name,password_hash,status,must_change_password,password_changed_at,created_at,updated_at) VALUES (?,?,?,?,?,'ACTIVE',FALSE,?,?,?)",
+                UUID.randomUUID().toString(), assignedUser, assignedUser, "Synthetic Assigned", passwords.hash("Safe synthetic pass 29"), now, now, now);
+        long assignedPk = jdbc.queryForObject("SELECT id FROM app_user WHERE username_normalized=?", Long.class, assignedUser);
+        jdbc.update("INSERT INTO user_role (user_id,role_id,assigned_at) VALUES (?,?,?)", assignedPk, rolePk, now);
+        int roleVersion = jdbc.queryForObject("SELECT version FROM role WHERE id=?", Integer.class, rolePk);
+        int userVersion = jdbc.queryForObject("SELECT role_version FROM app_user WHERE id=?", Integer.class, assignedPk);
+        String body = "{\"version\":" + roleVersion + ",\"permissions\":[{\"permissionCode\":\"customer.view\",\"dataScope\":\"ALL\"}]}";
+        mvc.perform(put("/api/v1/roles/{id}/permissions", roleId).header("Host", "localhost")
+                        .cookie(session.sessionCookie(), session.csrfCookie()).header("X-CSRF-Token", session.csrf())
+                        .contentType("application/json").content(body))
+                .andExpect(status().isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.permissions[0].permissionCode").value("customer.view"));
+        assertEquals(roleVersion + 1, jdbc.queryForObject("SELECT version FROM role WHERE id=?", Integer.class, rolePk));
+        assertEquals(userVersion + 1, jdbc.queryForObject("SELECT role_version FROM app_user WHERE id=?", Integer.class, assignedPk));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE entity_type='ROLE' AND entity_id=? AND action='ROLE_PERMISSIONS_CHANGED'", Integer.class, roleId));
+        mvc.perform(put("/api/v1/roles/{id}/permissions", roleId).header("Host", "localhost")
+                        .cookie(session.sessionCookie(), session.csrfCookie()).header("X-CSRF-Token", session.csrf())
+                        .contentType("application/json").content(body))
+                .andExpect(status().isConflict());
+        jdbc.update("DELETE FROM user_role WHERE user_id=? AND role_id=?", assignedPk, rolePk);
+        jdbc.update("DELETE FROM app_user WHERE id=?", assignedPk);
+    }
+
+    @Test
+    void rejectsMissingDependenciesAndUnknownPermissions() throws Exception {
+        Session session = ownerSession();
+        String roleId = createRole(session, "Invalid permissions " + UUID.randomUUID());
+        mvc.perform(put("/api/v1/roles/{id}/permissions", roleId).header("Host", "localhost")
+                        .cookie(session.sessionCookie(), session.csrfCookie()).header("X-CSRF-Token", session.csrf())
+                        .contentType("application/json").content("{\"version\":0,\"permissions\":[{\"permissionCode\":\"customer.create\",\"dataScope\":\"ALL\"}]}"))
+                .andExpect(status().isBadRequest()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.fieldErrors[0].code").value("MISSING_DEPENDENCY"));
+        mvc.perform(put("/api/v1/roles/{id}/permissions", roleId).header("Host", "localhost")
+                        .cookie(session.sessionCookie(), session.csrfCookie()).header("X-CSRF-Token", session.csrf())
+                        .contentType("application/json").content("{\"version\":0,\"permissions\":[{\"permissionCode\":\"fake.permission\",\"dataScope\":\"ALL\"}]}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put("/api/v1/roles/{id}/permissions", UUID.randomUUID()).header("Host", "localhost")
+                        .cookie(session.sessionCookie(), session.csrfCookie()).header("X-CSRF-Token", session.csrf())
+                        .contentType("application/json").content("{\"version\":0,\"permissions\":[]}"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void rejectsEditingHeldRoleProtectedOwnerPermissionsAndEscalation() throws Exception {
+        Session owner = ownerSession();
+        Session limited = roleManagerSession();
+        String ownRoleId = jdbc.queryForObject("SELECT r.public_id FROM role r JOIN user_role ur ON ur.role_id=r.id JOIN app_user u ON u.id=ur.user_id WHERE u.username_normalized=?", String.class, username);
+        mvc.perform(put("/api/v1/roles/{id}/permissions", ownRoleId).header("Host", "localhost")
+                        .cookie(owner.sessionCookie(), owner.csrfCookie()).header("X-CSRF-Token", owner.csrf())
+                        .contentType("application/json").content("{\"version\":0,\"permissions\":[]}"))
+                .andExpect(status().isConflict());
+
+        long ownerRoleId = jdbc.queryForObject("SELECT id FROM role WHERE name='ISP Owner'", Long.class);
+        mvc.perform(put("/api/v1/roles/{id}/permissions", jdbc.queryForObject("SELECT public_id FROM role WHERE name='ISP Owner'", String.class)).header("Host", "localhost")
+                        .cookie(limited.sessionCookie(), limited.csrfCookie()).header("X-CSRF-Token", limited.csrf())
+                        .contentType("application/json").content("{\"version\":" + jdbc.queryForObject("SELECT version FROM role WHERE id=?", Integer.class, ownerRoleId) + ",\"permissions\":[]}"))
+                .andExpect(status().isConflict());
+        String managerRole = jdbc.queryForObject("SELECT r.public_id FROM role r JOIN user_role ur ON ur.role_id=r.id JOIN app_user u ON u.id=ur.user_id WHERE u.username_normalized=?", String.class, username);
+        mvc.perform(put("/api/v1/roles/{id}/permissions", managerRole).header("Host", "localhost")
+                        .cookie(limited.sessionCookie(), limited.csrfCookie()).header("X-CSRF-Token", limited.csrf())
+                        .contentType("application/json").content("{\"version\":0,\"permissions\":[]}"))
+                .andExpect(status().isConflict());
+        String target = createRole(owner, "Escalation target " + UUID.randomUUID());
+        mvc.perform(put("/api/v1/roles/{id}/permissions", target).header("Host", "localhost")
+                        .cookie(limited.sessionCookie(), limited.csrfCookie()).header("X-CSRF-Token", limited.csrf())
+                        .contentType("application/json").content("{\"version\":0,\"permissions\":[{\"permissionCode\":\"installation.view\",\"dataScope\":\"ALL\"}]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.fieldErrors[0].code").value("PERMISSION_ESCALATION"));
     }
 
     @Test
@@ -238,6 +329,28 @@ class RoleQueryControllerTest {
         long ownerRoleId = jdbc.queryForObject("SELECT id FROM role WHERE name='ISP Owner'", Long.class);
         jdbc.update("INSERT INTO user_role (user_id,role_id,assigned_at) VALUES (?,?,?)", userId, ownerRoleId, Timestamp.from(Instant.now()));
         String token = auth.login(username, "Safe synthetic pass 29", "role-command-test").token();
+        auth.reauthenticate(token, "Safe synthetic pass 29");
+        String csrf = "synthetic-csrf-token";
+        return new Session(token, csrf, new jakarta.servlet.http.Cookie("NEXALINK_SESSION", token),
+                new jakarta.servlet.http.Cookie("XSRF-TOKEN", csrf));
+    }
+
+    private Session roleManagerSession() {
+        String actorName = "permission-manager-" + UUID.randomUUID().toString().substring(0, 8);
+        extraUsernames.add(actorName);
+        Timestamp now = Timestamp.from(Instant.now());
+        jdbc.update("INSERT INTO app_user (public_id,username,username_normalized,full_name,password_hash,status,must_change_password,password_changed_at,created_at,updated_at) VALUES (?,?,?,?,?,'ACTIVE',FALSE,?,?,?)",
+                UUID.randomUUID().toString(), actorName, actorName, "Synthetic Permission Manager", passwords.hash("Safe synthetic pass 29"), now, now, now);
+        long actorId = jdbc.queryForObject("SELECT id FROM app_user WHERE username_normalized=?", Long.class, actorName);
+        String rolePublicId = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO role (public_id,name,description,is_system,is_protected,active,created_at,updated_at) VALUES (?,?,NULL,FALSE,FALSE,TRUE,?,?)",
+                rolePublicId, "Synthetic permission manager " + actorName, now, now);
+        createdRoleIds.add(rolePublicId);
+        long roleId = jdbc.queryForObject("SELECT id FROM role WHERE public_id=?", Long.class, rolePublicId);
+        jdbc.update("INSERT INTO role_permission (role_id,permission_id,data_scope) SELECT ?,id,'ALL' FROM permission WHERE code='role.manage'", roleId);
+        jdbc.update("INSERT INTO role_permission (role_id,permission_id,data_scope) SELECT ?,id,'ASSIGNED' FROM permission WHERE code='installation.view'", roleId);
+        jdbc.update("INSERT INTO user_role (user_id,role_id,assigned_at) VALUES (?,?,?)", actorId, roleId, now);
+        String token = auth.login(actorName, "Safe synthetic pass 29", "role-permission-test").token();
         auth.reauthenticate(token, "Safe synthetic pass 29");
         String csrf = "synthetic-csrf-token";
         return new Session(token, csrf, new jakarta.servlet.http.Cookie("NEXALINK_SESSION", token),

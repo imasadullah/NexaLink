@@ -16,6 +16,8 @@ public final class AuthorizationRules {
         return actorUserId == null || !actorUserId.equals(targetUserId);
     }
 
+    public static boolean mayEditRolePermissions(boolean actorHoldsRole) { return !actorHoldsRole; }
+
     public static boolean mayModifyRole(boolean protectedRole) { return !protectedRole; }
 
     public static List<String> missingDependencies(Set<String> requested, Set<String> seededCodes) {

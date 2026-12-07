@@ -3,6 +3,7 @@ package com.nexalink.isp.identity.application;
 import com.nexalink.isp.audit.AuditService;
 import com.nexalink.isp.common.api.ApiErrorResponse;
 import com.nexalink.isp.common.api.ApiValidationException;
+import com.nexalink.isp.security.AuthorizationRules;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -14,6 +15,8 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.HashSet;
 import java.util.UUID;
 
 @Service
@@ -97,6 +100,81 @@ public class RoleAdministrationService {
                 "Deleted role " + role.get("name"), "SUCCESS");
     }
 
+    @Transactional
+    public Mutation setPermissions(String actorPublicId, AuthService.Profile actorProfile, String publicId,
+                                   List<PermissionAssignment> assignments, Integer version) {
+        if (version == null || version < 0) throw validation("version", "REQUIRED", "A non-negative version is required.");
+        if (assignments == null) throw validation("permissions", "REQUIRED", "Permissions are required.");
+        Map<String, Object> role = lockRole(publicId);
+        long roleId = ((Number) role.get("id")).longValue();
+        int currentVersion = ((Number) role.get("version")).intValue();
+        if (currentVersion != version) throw new ResponseStatusException(HttpStatus.CONFLICT, "Role version is stale");
+        long actorId = jdbc.queryForObject("SELECT id FROM app_user WHERE public_id=?", Long.class, actorPublicId);
+        boolean actorHoldsRole = jdbc.queryForObject("SELECT COUNT(*) FROM user_role WHERE user_id=? AND role_id=?", Integer.class, actorId, roleId) > 0;
+        if (!AuthorizationRules.mayEditRolePermissions(actorHoldsRole)) {
+            throw conflict("You cannot edit permissions for a role you hold.");
+        }
+
+        Set<String> codes = new HashSet<>();
+        for (int i = 0; i < assignments.size(); i++) {
+            PermissionAssignment assignment = assignments.get(i);
+            if (assignment == null || assignment.permissionCode() == null || assignment.permissionCode().isBlank()) {
+                throw validation("permissions[" + i + "].permissionCode", "REQUIRED", "Permission code is required.");
+            }
+            String scope = assignment.dataScope();
+            if (scope == null || !Set.of("ALL", "ASSIGNED", "OWN_CREATED").contains(scope)) {
+                throw validation("permissions[" + i + "].dataScope", "INVALID_VALUE", "Data scope is invalid.");
+            }
+            if (!codes.add(assignment.permissionCode())) {
+                throw validation("permissions[" + i + "].permissionCode", "DUPLICATE", "Permission codes must be unique.");
+            }
+        }
+        Set<String> seededCodes = new HashSet<>(jdbc.queryForList("SELECT code FROM permission", String.class));
+        if (!seededCodes.containsAll(codes)) {
+            throw validation("permissions", "UNKNOWN_PERMISSION", "One or more permission codes are unknown.");
+        }
+        if (Boolean.TRUE.equals(role.get("is_protected"))) {
+            Set<String> protectedCodes = new HashSet<>(jdbc.queryForList(
+                    "SELECT code FROM permission WHERE code IN ('user.manage','role.manage') OR code LIKE 'backup.%'", String.class));
+            if (!codes.containsAll(protectedCodes)) throw conflict("Protected Owner permissions cannot be removed.");
+        }
+        List<String> missing = AuthorizationRules.missingDependencies(codes, seededCodes);
+        if (!missing.isEmpty()) throw validation("permissions", "MISSING_DEPENDENCY", "Required permissions are missing: " + String.join(", ", missing));
+
+        boolean owner = actorProfile.roles().contains("ISP Owner");
+        Set<String> held = actorProfile.permissions().stream().map(AuthService.Permission::code).collect(java.util.stream.Collectors.toSet());
+        if (!AuthorizationRules.mayGrant(held, codes, owner)) {
+            throw validation("permissions", "PERMISSION_ESCALATION", "You cannot grant a permission you do not hold.");
+        }
+        if (!owner) {
+            Map<String, String> heldScopes = actorProfile.permissions().stream().collect(java.util.stream.Collectors.toMap(
+                    AuthService.Permission::code, AuthService.Permission::scope, (a, b) -> scopeRank(a) <= scopeRank(b) ? a : b));
+            for (PermissionAssignment assignment : assignments) {
+                String heldScope = heldScopes.get(assignment.permissionCode());
+                if (heldScope != null && scopeRank(assignment.dataScope()) < scopeRank(heldScope)) {
+                    throw validation("permissions", "PERMISSION_ESCALATION", "You cannot grant a wider data scope than you hold.");
+                }
+            }
+        }
+
+        Actor actor = actor(actorPublicId);
+        jdbc.update("DELETE FROM role_permission WHERE role_id=?", roleId);
+        for (PermissionAssignment assignment : assignments) {
+            jdbc.update("INSERT INTO role_permission (role_id,permission_id,data_scope) SELECT ?,id,? FROM permission WHERE code=?",
+                    roleId, assignment.dataScope(), assignment.permissionCode());
+        }
+        Timestamp now = Timestamp.from(clock.instant());
+        jdbc.update("UPDATE role SET updated_at=?,updated_by=?,version=version+1 WHERE id=?", now, actor.id(), roleId);
+        bumpAssignedUsers(roleId);
+        audit.record(actor.id(), actor.username(), "ROLE_PERMISSIONS_CHANGED", "ROLE", publicId,
+                "Updated permissions for role " + role.get("name") + " (" + assignments.size() + " permissions)", "SUCCESS");
+        return new Mutation(publicId, currentVersion + 1);
+    }
+
+    private static int scopeRank(String scope) {
+        return switch (scope) { case "ALL" -> 0; case "ASSIGNED" -> 1; case "OWN_CREATED" -> 2; default -> 3; };
+    }
+
     private Map<String, Object> lockRole(String publicId) {
         List<Map<String, Object>> rows = jdbc.queryForList("SELECT id,public_id,name,is_system,is_protected,active,version FROM role WHERE public_id=? FOR UPDATE", publicId);
         if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Role not found");
@@ -139,5 +217,6 @@ public class RoleAdministrationService {
     }
 
     public record Mutation(String publicId, int version) {}
+    public record PermissionAssignment(String permissionCode, String dataScope) {}
     private record Actor(long id, String username) {}
 }

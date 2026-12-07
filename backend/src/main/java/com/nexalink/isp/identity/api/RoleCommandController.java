@@ -17,6 +17,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+
 @RestController
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @RequestMapping("/api/v1/roles")
@@ -55,6 +57,19 @@ public class RoleCommandController {
         return ResponseEntity.noContent().build();
     }
 
+    @PutMapping("/{publicId}/permissions")
+    @RequiresPermission("role.manage")
+    @RequiresRecentAuth
+    public RoleQueryController.RoleDetail setPermissions(@PathVariable String publicId,
+            @RequestBody SetPermissionsRequest body, HttpServletRequest request) {
+        AuthService.Profile profile = (AuthService.Profile) request.getAttribute(SessionAuthenticationFilter.CURRENT_PROFILE);
+        administration.setPermissions(profile.id(), profile, publicId,
+                body.permissions() == null ? null : body.permissions().stream()
+                        .map(item -> item == null ? null : new RoleAdministrationService.PermissionAssignment(item.permissionCode(), item.dataScope()))
+                        .toList(), body.version());
+        return queries.get(publicId);
+    }
+
     private static String actor(HttpServletRequest request) {
         AuthService.Profile profile = (AuthService.Profile) request.getAttribute(SessionAuthenticationFilter.CURRENT_PROFILE);
         return profile.id();
@@ -62,4 +77,6 @@ public class RoleCommandController {
 
     public record CreateRoleRequest(String name, String description) {}
     public record UpdateRoleRequest(String name, String description, Boolean active, Integer version) {}
+    public record SetPermissionsRequest(List<PermissionRequest> permissions, Integer version) {}
+    public record PermissionRequest(String permissionCode, String dataScope) {}
 }
