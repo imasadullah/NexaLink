@@ -30,8 +30,8 @@
 
 ## 3. Status
 - Current phase: P0 Foundation.
-- Last completed task: T-010 part 1a-i (permission cache extraction), verified by owner.
-- In progress: T-010 part 1a-ii read-only role list/get API; implementation done, owner verification pending.
+- Last completed task: T-010 part 1a-i (permission cache extraction), committed as `e94a42c`; owner verified `./mvnw package` with 49 tests, 0 failures, BUILD SUCCESS.
+- In progress: T-010 part 1a-ii read-only role list/get API; implementation committed as `bcf7f9e`, owner verification pending.
 - Next 3 tasks: (1) T-010 part 1b role create/update/delete/set-permissions; (2) T-010 part 2 (users, sessions, last-Owner, audit endpoints); (3) T-009c deferred security fixes (section 10), then T-011. T-011 must not start before deferred fixes a, c, e, j (section 10) are done.
 
 ## 4. Completed tasks
@@ -46,17 +46,17 @@
 - T-008 E-17 acceptance follow-up — web-only controllers, filters, interceptors, exception advice, endpoint scan, security headers, and loopback Host validation load only in servlet mode; full no-web startup test and web-mode undeclared-endpoint scan test added. DOC-18 requires command-mode startup; DOC-19 records E-17. DB-backed package passed with 46 tests and built the JAR against `nexalink_test`; no bootstrap provisioning was run.
 - T-009 — frontend shell and core services, including strict CSP and local static serving. User confirmed a real-browser console check had no CSP errors and approved the look. Manual results for TC-AUTH-008 logout/Back/refresh; cookie HttpOnly/SameSite/Secure flags; empty browser storage; CSRF header on POST; weak-password message; timeout warning/continue/expiry; and `/auth/session` 403 were not supplied (the result fields remain unfilled). Fresh DB-backed `./mvnw package` passed with 47 tests; `CI=true npm run build` passed at 619.62 kB; `npm test -- --watch=false` passed 13 tests. See checkpoint for the stale-build note and verification procedure.
 - T-009b-1 item 1 — forced-password-change users can inspect session without extending idle time; `SessionAuthenticationFilter.java`, `AuthServiceTest.java`. Committed as `c7adb23`; owner DB-backed build result not supplied.
-- T-010 part 1a-i — extracted role-version-keyed permission cache into `PermissionCache`; added cache reuse/version refresh unit test. Committed as `e94a42c`. Owner ran `./mvnw package`: 49 tests, 0 failures, BUILD SUCCESS.
-- T-010 part 1a-ii — immutable cached permissions and read-only paginated role list/detail endpoints with public UUIDs, role metadata, membership count, permission scopes; DB-backed integration tests. Files: `PermissionCache.java`, `PermissionCacheTest.java`, `RoleQueryController.java`, `RoleQueryControllerTest.java`, `ApiExceptionHandler.java`, `AI_STATE.md`. Build intentionally not run per task instruction; owner verification pending.
+- T-010 part 1a-i — extracted role-version-keyed permission cache into `PermissionCache`; added cache reuse/version refresh unit test. Committed as `e94a42c`. Owner verified `./mvnw package`: 49 tests, 0 failures, BUILD SUCCESS.
+- T-010 part 1a-ii — immutable cached permissions and read-only paginated role list/detail endpoints with public UUIDs, role metadata, membership count, permission scopes; DB-backed integration tests. Files: `PermissionCache.java`, `PermissionCacheTest.java`, `RoleQueryController.java`, `RoleQueryControllerTest.java`, `ApiExceptionHandler.java`. Committed in `bcf7f9e`; build intentionally not run per task instruction; owner verification pending.
 
 ## 5. In-progress checkpoint
 Task: T-010 part 1a-ii ONLY (read-only role endpoints).
-Done so far: `PermissionCache` stores/returns immutable copies; unit assertions use value equality and verify mutation is rejected. `RoleQueryController` exposes paginated/sort-whitelisted list and UUID detail with permission codes/scopes; response includes version, active, systemRole, and assigned user count. Standard API 404 mapping added. DB-backed tests cover six defaults, Owner scopes/metadata, unknown UUID standard 404, denied user 403, permission catalogue declarations, and startup endpoint declaration scan. No migration or section 10 change.
+Done so far: `PermissionCache` stores/returns immutable copies; unit assertions use value equality and verify mutation is rejected. `RoleQueryController` exposes paginated/sort-whitelisted list and UUID detail with permission codes/scopes; response includes version, active, systemRole, and assigned user count. Standard API 404 mapping added. DB-backed tests cover six defaults, Owner scopes/metadata, unknown UUID standard 404, denied user 403, permission catalogue declarations, and startup endpoint declaration scan. Role MockMvc requests now send `Host: localhost` to pass loopback validation; test fix awaits owner build. No migration or section 10 change.
 Remaining:
 1. Owner runs the DB-backed package command below and reports failures, if any.
 2. T-010 part 1b: role create, update with version/409, delete rules, set permissions, PERMISSION_ESCALATION, protected Owner permissions, reserved role names, MISSING_DEPENDENCY, no self role edit, role_version bump in same transaction, audit, TC-USR-001..005 for roles, DOC-12 matrix test; move AuthService.Permission into its own file.
 3. T-010 part 2.
-Uncommitted files: `backend/src/main/java/com/nexalink/isp/identity/application/PermissionCache.java`, `backend/src/test/java/com/nexalink/isp/identity/application/PermissionCacheTest.java`, `backend/src/main/java/com/nexalink/isp/identity/api/RoleQueryController.java`, `backend/src/test/java/com/nexalink/isp/identity/api/RoleQueryControllerTest.java`, `backend/src/main/java/com/nexalink/isp/common/api/ApiExceptionHandler.java`, `AI_STATE.md`.
+Uncommitted files: `backend/src/test/java/com/nexalink/isp/identity/api/RoleQueryControllerTest.java`, `AI_STATE.md`.
 Current problem: none known; build and tests intentionally not run per user instruction.
 Exact next action: from `backend/`, run `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package`.
 

@@ -72,10 +72,12 @@ class RoleQueryControllerTest {
                 Timestamp.from(Instant.now()));
         String token = auth.login(username, "Safe synthetic pass 29", "role-query-test").token();
         MockHttpServletResponse response = mvc.perform(get("/api/v1/roles")
+                        .header("Host", "localhost")
                         .cookie(new jakarta.servlet.http.Cookie("NEXALINK_SESSION", token)))
                 .andExpect(status().isOk()).andReturn().getResponse();
         String roleId = UUID.randomUUID().toString();
         response = mvc.perform(get("/api/v1/roles/{id}", roleId)
+                        .header("Host", "localhost")
                         .cookie(new jakarta.servlet.http.Cookie("NEXALINK_SESSION", token)))
                 .andExpect(status().isNotFound()).andReturn().getResponse();
         assertTrue(response.getContentAsString().contains("RESOURCE_NOT_FOUND"));
@@ -87,6 +89,7 @@ class RoleQueryControllerTest {
         createUser();
         String token = auth.login(username, "Safe synthetic pass 29", "role-query-test").token();
         MockHttpServletResponse response = mvc.perform(get("/api/v1/roles")
+                        .header("Host", "localhost")
                         .cookie(new jakarta.servlet.http.Cookie("NEXALINK_SESSION", token)))
                 .andExpect(status().isForbidden()).andReturn().getResponse();
         assertTrue(response.getContentAsString().contains("FORBIDDEN"));
