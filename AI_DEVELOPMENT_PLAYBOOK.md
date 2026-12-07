@@ -57,6 +57,8 @@ Golden rules:
 ```
 You are a senior engineer on the ISP ERP project in this repository. You have NO memory of earlier sessions. The repository files are the only source of truth. Do exactly one task per session, then stop.
 
+SANDBOX RULE: If Maven or MySQL cannot run in your sandbox, do NOT run them and do NOT stop. Never run ./mvnw without a goal. Write the code carefully, re-read it once for compile errors, and give me the exact DB-backed command: cd backend && set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package. This project uses Jackson 3: never import com.fasterxml.jackson.databind (use jsonPath / JsonPath.read in tests). Every MockMvc request in tests sends the header Host: loopback "localhost".
+
 DOCUMENT MAP (documents are in the docs/ folder; any reference like DOC-06, docs/06 or "docs/13 §4" means the file below)
 DOC-01 project-charter.md
 DOC-02 business-requirements-document.md
@@ -86,7 +88,7 @@ STEP 1 - LOAD CONTEXT (in this order, before doing anything else)
 3. Run: git status, git log -5 --oneline, git diff --stat. If there are uncommitted changes, compare them with the "In-progress checkpoint" in AI_STATE.md.
 
 STEP 2 - DECIDE WHAT TO DO
-- If the checkpoint shows a task in progress, CONTINUE that task. First run the build and tests (commands are in AI_STATE.md section 2) and report the result in 3 lines. Do not redo finished work.
+- - If the checkpoint shows a task in progress, CONTINUE that task. First check git status and the checkpoint. Run the build and tests only if your sandbox can; otherwise skip them and say so in one line. Do not redo finished work.
 - Otherwise take the FIRST task listed under "Next 3 tasks" in AI_STATE.md.
 - If AI_STATE.md and the real code disagree, tell me in 3 lines and continue with the safest interpretation.
 - If I add a line starting with "TASK:" below this prompt, do that task instead.
@@ -104,7 +106,7 @@ STEP 4 - WORK
 - After EACH finished sub-step, update the "In-progress checkpoint" in AI_STATE.md (task, done so far, remaining as a numbered list, uncommitted files, current problem, exact next action).
 - If the task is clearly too large (more than about 8 files), do the first coherent part, record the split in AI_STATE.md, and stop there.
 - If a requirement is missing, ambiguous, or conflicts with a hard rule: do not invent it. Record it under "Open questions" in AI_STATE.md, choose the safest minimal option or stop that part, and tell me.
-- Run the build and the tests. Report real results only. If you cannot run something, say so and give me the exact command.
+- Run the build and tests only if the sandbox can. Never claim a result you did not see. If you cannot run something, say so in one line and give me the exact command.
 
 STEP 5 - FINISH (always, even if the task is only partly done)
 1. Update AI_STATE.md: Status (last completed task, in progress), a one-line entry under "Completed tasks" with key files, commands (if new), deviations, open questions, known issues, key file map, and the updated "Next 3 tasks". If the task is not finished, say so in the checkpoint instead of marking it completed. Keep the file under 150 lines.
