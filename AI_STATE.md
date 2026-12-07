@@ -30,9 +30,9 @@
 
 ## 3. Status
 - Current phase: P0 Foundation.
-- Last completed task: T-010 part 1a-i (cache extraction; verification pending).
-- In progress: T-010 part 1 — part 1a-i cache extraction implemented; role API work remains.
-- Next 3 tasks: (1) T-010 part 1a-ii read-only role list/get endpoints, then 1b role create/update/delete/set-permissions; (2) T-010 part 2 (users, sessions, last-Owner, audit endpoints); (3) T-009c deferred security fixes (section 10), then T-011. T-011 must not start before deferred fixes a, c, e, j (section 10) are done.
+- Last completed task: T-010 part 1a-i (permission cache extraction), verified by owner.
+- In progress: T-010 part 1a-ii read-only role list/get API; implementation done, owner verification pending.
+- Next 3 tasks: (1) T-010 part 1b role create/update/delete/set-permissions; (2) T-010 part 2 (users, sessions, last-Owner, audit endpoints); (3) T-009c deferred security fixes (section 10), then T-011. T-011 must not start before deferred fixes a, c, e, j (section 10) are done.
 
 ## 4. Completed tasks
 - T-001 — Spring Boot/Angular skeleton, loopback service, local Bootstrap assets, Maven Wrapper, pinned versions and corrected DOC map; files under `backend/`, `frontend/`, `.gitignore`, `AI_PROJECT_BRIEF.md`, `docs/decision-log-errata-and-risk-register.md`.
@@ -46,18 +46,19 @@
 - T-008 E-17 acceptance follow-up — web-only controllers, filters, interceptors, exception advice, endpoint scan, security headers, and loopback Host validation load only in servlet mode; full no-web startup test and web-mode undeclared-endpoint scan test added. DOC-18 requires command-mode startup; DOC-19 records E-17. DB-backed package passed with 46 tests and built the JAR against `nexalink_test`; no bootstrap provisioning was run.
 - T-009 — frontend shell and core services, including strict CSP and local static serving. User confirmed a real-browser console check had no CSP errors and approved the look. Manual results for TC-AUTH-008 logout/Back/refresh; cookie HttpOnly/SameSite/Secure flags; empty browser storage; CSRF header on POST; weak-password message; timeout warning/continue/expiry; and `/auth/session` 403 were not supplied (the result fields remain unfilled). Fresh DB-backed `./mvnw package` passed with 47 tests; `CI=true npm run build` passed at 619.62 kB; `npm test -- --watch=false` passed 13 tests. See checkpoint for the stale-build note and verification procedure.
 - T-009b-1 item 1 — forced-password-change users can inspect session without extending idle time; `SessionAuthenticationFilter.java`, `AuthServiceTest.java`. Committed as `c7adb23`; owner DB-backed build result not supplied.
-- T-010 part 1a-i — extracted role-version-keyed permission cache into `PermissionCache`; added cache reuse/version refresh unit test. Files: `PermissionCache.java`, `AuthService.java`, `AuthServiceTest.java`, `PermissionCacheTest.java`. `./mvnw -q -DskipTests compile` and `./mvnw -q -Dtest=PermissionCacheTest test` both blocked before build/test by inability to open Maven lock under `~/.m2`; no DB build run. DB-backed verification command (run from `backend/`): `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package`.
+- T-010 part 1a-i — extracted role-version-keyed permission cache into `PermissionCache`; added cache reuse/version refresh unit test. Committed as `e94a42c`. Owner ran `./mvnw package`: 49 tests, 0 failures, BUILD SUCCESS.
+- T-010 part 1a-ii — immutable cached permissions and read-only paginated role list/detail endpoints with public UUIDs, role metadata, membership count, permission scopes; DB-backed integration tests. Files: `PermissionCache.java`, `PermissionCacheTest.java`, `RoleQueryController.java`, `RoleQueryControllerTest.java`, `ApiExceptionHandler.java`, `AI_STATE.md`. Build intentionally not run per task instruction; owner verification pending.
 
 ## 5. In-progress checkpoint
-Task: T-010 part 1a-i ONLY (permission cache extraction).
-Done so far: dedicated `PermissionCache` now owns per-user cached entries and role_version refresh; `AuthService` delegates cache reads while retaining permission SQL and public methods/types. Added focused unit test for same-version reuse and changed-version reload. Four files changed.
+Task: T-010 part 1a-ii ONLY (read-only role endpoints).
+Done so far: `PermissionCache` stores/returns immutable copies; unit assertions use value equality and verify mutation is rejected. `RoleQueryController` exposes paginated/sort-whitelisted list and UUID detail with permission codes/scopes; response includes version, active, systemRole, and assigned user count. Standard API 404 mapping added. DB-backed tests cover six defaults, Owner scopes/metadata, unknown UUID standard 404, denied user 403, permission catalogue declarations, and startup endpoint declaration scan. No migration or section 10 change.
 Remaining:
-1. T-010 part 1a-ii read-only role list/get endpoints (role table already has public_id; no migration needed).
-2. T-010 part 1b role create/update/delete/set-permissions with all rules.
+1. Owner runs the DB-backed package command below and reports failures, if any.
+2. T-010 part 1b: role create, update with version/409, delete rules, set permissions, PERMISSION_ESCALATION, protected Owner permissions, reserved role names, MISSING_DEPENDENCY, no self role edit, role_version bump in same transaction, audit, TC-USR-001..005 for roles, DOC-12 matrix test; move AuthService.Permission into its own file.
 3. T-010 part 2.
-Uncommitted files: `backend/src/main/java/com/nexalink/isp/identity/application/PermissionCache.java`, `backend/src/main/java/com/nexalink/isp/identity/application/AuthService.java`, `backend/src/test/java/com/nexalink/isp/identity/AuthServiceTest.java`, `backend/src/test/java/com/nexalink/isp/identity/application/PermissionCacheTest.java`, `AI_STATE.md`.
-Current problem: compile and focused test did not reach build/test because Maven could not open a lock file under `~/.m2`; DB-backed build not run as instructed.
-Exact next action: run from `backend/`: `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` (or retry the permitted compile/test commands after resolving Maven local-repository lock access).
+Uncommitted files: `backend/src/main/java/com/nexalink/isp/identity/application/PermissionCache.java`, `backend/src/test/java/com/nexalink/isp/identity/application/PermissionCacheTest.java`, `backend/src/main/java/com/nexalink/isp/identity/api/RoleQueryController.java`, `backend/src/test/java/com/nexalink/isp/identity/api/RoleQueryControllerTest.java`, `backend/src/main/java/com/nexalink/isp/common/api/ApiExceptionHandler.java`, `AI_STATE.md`.
+Current problem: none known; build and tests intentionally not run per user instruction.
+Exact next action: from `backend/`, run `set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package`.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied. No `.zshrc` change was needed; database variables are loaded from the external mode-600 env file.
@@ -67,6 +68,7 @@ Exact next action: run from `backend/`: `set -a; . "$HOME/.config/nexalink/db.en
 - T-007 reused the existing `audit_log` schema, so that slice needed no migration.
 - T-008 bootstrap seeds the number sequences and default settings documented in DOC-09 §4–5. Payment method/charge type, attachment category, and complaint category reference tables and seeds are assigned by E-16 to T-013, T-020, and T-041 respectively; units and item categories are fixed code enums.
 - T-008 E-17 startup test selects the same command-mode application configuration as `bootstrap-admin` but omits the provisioning argument from `run`, so startup is verified without executing interactive provisioning.
+- T-010 part 1a-ii follows DOC-11 §4.1, which lists no role-specific filters; list supports the shared bounded paging and sort whitelist. Role count means all `user_role` assignments.
 - T-009 bundle warning budget is 700 kB based on the measured 619.62 kB bundle, leaving 80.38 kB (~13%) for foundation growth; the 1 MB error ceiling remains. Old static files or a running old backend caused a stale-build false alarm; after changing static output or CSP, run `./mvnw clean` and use a private browser window.
 
 ## 7. Open questions
@@ -77,7 +79,6 @@ Exact next action: run from `backend/`: `set -a; . "$HOME/.config/nexalink/db.en
 ## 8. Known issues
 - Angular build warning and npm audit/install-script notices from T-001 remain; no `npm audit fix` was run. Maven reported optional Flyway/Redgate metadata 401 warnings; dependency resolution and tests succeeded.
 - Optional Maven metadata 401 and existing npm audit/install-script notices remain.
-- T-010 part 1a-i compile and focused test commands were blocked before build/test by Maven failing to open the `~/.m2` artifact lock; DB-backed package was intentionally not run in this session.
 
 ## 9. Key file map
 - `AI_PROJECT_BRIEF.md` — project rules and corrected actual DOC filenames.
@@ -87,11 +88,13 @@ Exact next action: run from `backend/`: `set -a; . "$HOME/.config/nexalink/db.en
 - `backend/src/main/java/com/nexalink/isp/identity/` — password hashing/policy and completed T-005 login/session lifecycle.
 - `backend/src/main/java/com/nexalink/isp/identity/api/` and `application/` — T-005 CSRF, auth endpoints, session filter and JDBC authentication service, including password change and reauthentication.
 - `backend/src/main/java/com/nexalink/isp/identity/application/PermissionCache.java` — role_version-keyed permission cache extracted for T-010 part 1a-i.
+- `backend/src/main/java/com/nexalink/isp/identity/api/RoleQueryController.java` — T-010 read-only role list/detail endpoints and DTOs.
 - `backend/src/main/java/com/nexalink/isp/security/` — T-006 permission declarations/enforcement, endpoint coverage validation, current-user and role administration rules.
 - `backend/src/main/java/com/nexalink/isp/audit/` — T-007 append-only audit writer and DTO-based audit/login-history queries; runtime append-only grant guidance is in DOC-13 §3.4.
 - `backend/src/main/java/com/nexalink/isp/identity/bootstrap/` — T-008 command-mode bootstrap provisioning and seeds for sequences and default settings in existing tables.
 - `backend/src/test/java/com/nexalink/isp/BootstrapCommandApplicationTest.java` and `backend/src/test/java/com/nexalink/isp/security/EndpointDeclarationWebScanTest.java` — T-008 no-web application startup and web-mode endpoint declaration scan coverage.
 - `backend/src/test/java/com/nexalink/isp/identity/application/PermissionCacheTest.java` — T-010 focused cache reuse and role_version refresh unit test.
+- `backend/src/test/java/com/nexalink/isp/identity/api/RoleQueryControllerTest.java` — T-010 role list/detail, error, permission, and permission-catalogue integration coverage.
 - `backend/src/test/java/com/nexalink/isp/system/api/FrontendSecurityIntegrationTest.java` — T-009 real-HTTP `/` response CSP and built index assertions.
 - `backend/src/main/java/com/nexalink/isp/common/api/RequestSecurityFilter.java` — response security headers including D-043 CSP; `backend/src/main/resources/application.yml` serves Angular output from `static/`.
 - `frontend/` — Angular app, lockfile, local Bootstrap assets.

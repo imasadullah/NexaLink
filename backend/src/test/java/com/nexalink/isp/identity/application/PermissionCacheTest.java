@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class PermissionCacheTest {
     @Test
@@ -29,9 +29,11 @@ class PermissionCacheTest {
             return changed;
         });
 
-        assertSame(first, initial);
-        assertSame(first, reused);
-        assertSame(changed, refreshed);
+        assertEquals(first, initial);
+        assertEquals(first, reused);
+        assertEquals(changed, refreshed);
+        assertThrows(UnsupportedOperationException.class,
+                () -> initial.add(new AuthService.Permission("role.manage", "ALL")));
         assertEquals(2, loads.get());
     }
 }

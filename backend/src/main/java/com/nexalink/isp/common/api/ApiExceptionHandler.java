@@ -9,6 +9,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 
 import java.time.Clock;
@@ -48,6 +49,16 @@ public class ApiExceptionHandler {
     ResponseEntity<ApiErrorResponse> malformedRequest(HttpServletRequest request) {
         return response(HttpStatus.BAD_REQUEST, "MALFORMED_REQUEST", "Malformed request",
                 "The request body is invalid.", List.of(), request);
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    ResponseEntity<ApiErrorResponse> status(ResponseStatusException exception, HttpServletRequest request) {
+        if (exception.getStatusCode() == HttpStatus.NOT_FOUND) {
+            return response(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", "Resource not found",
+                    "The requested resource was not found.", List.of(), request);
+        }
+        return response(HttpStatus.valueOf(exception.getStatusCode().value()), "REQUEST_FAILED", "Request failed",
+                "The request could not be completed.", List.of(), request);
     }
 
     @ExceptionHandler(AuthException.class)

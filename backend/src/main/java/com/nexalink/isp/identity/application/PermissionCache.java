@@ -15,11 +15,11 @@ public class PermissionCache {
                                              Supplier<List<AuthService.Permission>> loader) {
         CachedPermissions cached = cache.get(userId);
         if (cached == null || cached.roleVersion() != roleVersion) {
-            List<AuthService.Permission> permissions = loader.get();
+            List<AuthService.Permission> permissions = List.copyOf(loader.get());
             cached = new CachedPermissions(roleVersion, permissions);
             cache.put(userId, cached);
         }
-        return cached.permissions();
+        return List.copyOf(cached.permissions());
     }
 
     private record CachedPermissions(long roleVersion, List<AuthService.Permission> permissions) {}
