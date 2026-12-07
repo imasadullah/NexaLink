@@ -33,8 +33,9 @@
 - Last completed task: T-010 part 1a-i (permission cache extraction), committed as `e94a42c`; owner verified `./mvnw package` with 49 tests, 0 failures, BUILD SUCCESS.
 - Last completed task: T-010 part 1a-ii read-only role list/get API; implementation and tests in `bcf7f9e`/`8745cc7`; owner verified DB-backed `./mvnw package`, all tests passed (count not provided).
 - Last completed task: T-010 part 1b-1 role create/update/delete; owner verified DB-backed `./mvnw package`, all tests passed, committed as `45f0e84`.
-- In progress: T-010 part 1b-2 set role permissions; implementation and DB-backed tests complete, owner build verification pending.
-- Next 3 tasks: (1) T-010 part 1b-2 set role permissions; (2) T-010 part 1b-3 DOC-12 matrix test and move `AuthService.Permission` into its own file; (3) T-010 part 2. T-011 must not start before deferred fixes a, c, e, j (section 10) are done.
+- Last completed task: T-010 part 1b-2 role permission assignment; owner verified DB-backed `./mvnw package`, all tests passed, committed as `237af66`.
+- In progress: T-010 part 1b-3 Permission record extraction and DOC-12 matrix test; implementation complete, owner build verification pending.
+- Next 3 tasks: (1) T-010 part 2 (users, sessions, last-Owner lock, temporary passwords, unlock/reset, audit endpoint alignment); (2) T-009c deferred security fixes (section 10); (3) T-011, which must wait until deferred fixes a, c, e, j (section 10) are done.
 
 ## 4. Completed tasks
 - T-001 — Spring Boot/Angular skeleton, loopback service, local Bootstrap assets, Maven Wrapper, pinned versions and corrected DOC map; files under `backend/`, `frontend/`, `.gitignore`, `AI_PROJECT_BRIEF.md`, `docs/decision-log-errata-and-risk-register.md`.
@@ -51,18 +52,19 @@
 - T-010 part 1a-i — extracted role-version-keyed permission cache into `PermissionCache`; added cache reuse/version refresh unit test. Committed as `e94a42c`. Owner verified `./mvnw package`: 49 tests, 0 failures, BUILD SUCCESS.
 - T-010 part 1a-ii — immutable cached permissions and read-only paginated role list/detail endpoints with public UUIDs, role metadata, membership count, permission scopes; DB-backed integration tests. Files: `PermissionCache.java`, `PermissionCacheTest.java`, `RoleQueryController.java`, `RoleQueryControllerTest.java`, `ApiExceptionHandler.java`. Owner verified DB-backed `./mvnw package`; all tests passed, count not supplied.
 - T-010 part 1b-1 — role create/update/delete routes and transactional administration service with validation, version conflicts, protected/system/in-use rules, assigned-user `role_version` bumps and audit; DB-backed MockMvc coverage added. Owner verified DB-backed `./mvnw package`, all tests passed; committed as `45f0e84`.
-- T-010 part 1b-2 — versioned recent-auth role permission assignment with escalation/scope, protected Owner, dependency, self-edit, unknown permission and audit/version rules; DB-backed MockMvc coverage added. `git diff --check` passed; Maven not run per task instruction; owner verification pending.
+- T-010 part 1b-2 — versioned recent-auth role permission assignment with escalation/scope, protected Owner, dependency, self-edit, unknown permission and audit/version rules; DB-backed MockMvc coverage added. Owner verified DB-backed `./mvnw package`, all tests passed; committed as `237af66`.
+- T-010 part 1b-3 — extracted `Permission` to a top-level record and updated service/cache/security references and focused tests; added DOC-12-driven assertion for all six default roles and 271 role-permission/scope mappings. Source matrix and V002 seed match exactly; Maven not run per instruction, owner verification pending.
 
 ## 5. In-progress checkpoint
-Task: T-010 part 1b-2 ONLY (set role permissions).
-Done so far: 1b-1 verified by owner (DB-backed package, all tests passed) and committed as `45f0e84`. Added `PUT /roles/{publicId}/permissions` with `role.manage` and recent-auth; version required, unknown role 404, unknown code 400. `RoleAdministrationService` reuses `AuthorizationRules` for grants, dependencies and self-role policy, checks scope width, protects `user.manage`, `role.manage`, and all seeded `backup.*` permissions on Owner, and transactionally replaces mappings, bumps assigned users' `role_version`, and writes audit. DB-backed tests cover success, stale version, role/user versions, audit, missing dependency, unknown code/UUID, protected Owner, self-edit, permission/scope escalation and 403. All MockMvc calls include `Host: localhost`; tests use JsonPath, no Jackson databind.
+Task: T-010 part 1b-3 ONLY (Permission extraction and DOC-12 matrix test).
+Done so far: Extracted top-level `Permission(code, scope)` and updated service/cache/security references and focused tests. Added a DB-backed test comparing all six default roles and seeded permission/scope mappings against DOC-12. Owner reported only `connection.package_change=ALL` for ISP Owner and Manager as unexpected; the test parser rejected underscores in permission codes and skipped that DOC-12 row. DOC-12 already contains the row with ✔ for both roles (ALL per its legend); E-21 records the correction and the parser now accepts underscores, keeping the full exact comparison.
 Remaining:
-1. Owner runs the DB-backed package command and reports any failures.
-2. Then T-010 part 1b-3: DOC-12 matrix test and move `AuthService.Permission` into its own file.
-3. Then T-010 part 2.
-Uncommitted files: `AI_STATE.md`, `backend/src/main/java/com/nexalink/isp/identity/api/RoleCommandController.java`, `backend/src/main/java/com/nexalink/isp/identity/application/RoleAdministrationService.java`, `backend/src/test/java/com/nexalink/isp/identity/api/RoleQueryControllerTest.java`.
-Current problem: owner build verification pending; Maven was not run per instruction. `git diff --check` passed. No requirement ambiguity identified.
-Exact next action: from repository root run `cd backend && set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package`.
+1. Owner runs the DB-backed package command and reports any failures; Maven was not run per task instruction.
+2. Then T-010 part 2: users, sessions, last-Owner lock with `SELECT ... FOR UPDATE` and concurrency test, temporary passwords, unlock/reset, audit endpoint alignment.
+3. Then T-009c deferred security fixes; T-011 remains gated by fixes a, c, e, j.
+Uncommitted files: `AI_STATE.md`, `docs/decision-log-errata-and-risk-register.md`, `backend/src/test/java/com/nexalink/isp/identity/api/RoleQueryControllerTest.java`, `backend/src/main/java/com/nexalink/isp/identity/application/Permission.java`, `backend/src/main/java/com/nexalink/isp/identity/application/AuthService.java`, `backend/src/main/java/com/nexalink/isp/identity/application/PermissionCache.java`, `backend/src/main/java/com/nexalink/isp/identity/application/RoleAdministrationService.java`, `backend/src/main/java/com/nexalink/isp/security/CurrentUser.java`, `backend/src/test/java/com/nexalink/isp/identity/application/PermissionCacheTest.java`, `backend/src/test/java/com/nexalink/isp/security/CurrentUserTest.java`.
+Current problem: Awaiting owner DB-backed build verification. DOC-12 already contains `connection.package_change` with ALL for ISP Owner and Manager; E-21 documents the correction. `git diff --check` passed; the changed Java regex was manually reread and is syntactically valid. Maven was not run per task instruction.
+Exact next action: owner runs `cd backend && set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package`.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied. No `.zshrc` change was needed; database variables are loaded from the external mode-600 env file.
@@ -94,6 +96,7 @@ Exact next action: from repository root run `cd backend && set -a; . "$HOME/.con
 - `backend/src/main/java/com/nexalink/isp/identity/` — password hashing/policy and completed T-005 login/session lifecycle.
 - `backend/src/main/java/com/nexalink/isp/identity/api/` and `application/` — T-005 CSRF, auth endpoints, session filter and JDBC authentication service, including password change and reauthentication.
 - `backend/src/main/java/com/nexalink/isp/identity/application/PermissionCache.java` — role_version-keyed permission cache extracted for T-010 part 1a-i.
+- `backend/src/main/java/com/nexalink/isp/identity/application/Permission.java` — shared top-level effective permission record.
 - `backend/src/main/java/com/nexalink/isp/identity/api/RoleQueryController.java` — T-010 read-only role list/detail endpoints and DTOs.
 - `backend/src/main/java/com/nexalink/isp/identity/api/RoleCommandController.java` and `backend/src/main/java/com/nexalink/isp/identity/application/RoleAdministrationService.java` — T-010 role write endpoints and transactional rules.
 - `backend/src/test/java/com/nexalink/isp/identity/api/RoleQueryControllerTest.java` — DB-backed T-010 role query/command and permission assignment coverage.

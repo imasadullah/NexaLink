@@ -318,6 +318,5 @@ public class AuthService {
     public record Profile(String id, String username, String fullName, String employeeId, List<String> roles,
                           List<Permission> permissions, boolean mustChangePassword, long sessionId, boolean recentlyAuthenticated,
                           Instant createdAt, Instant lastActivityAt, Instant idleExpiresAt, Instant absoluteExpiresAt) {}
-    public record Permission(String code, String scope) {}
     public record SessionView(Profile profile, long secondsRemaining) {}
 }

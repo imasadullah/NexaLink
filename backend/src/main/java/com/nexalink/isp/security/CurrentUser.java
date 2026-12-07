@@ -1,6 +1,7 @@
 package com.nexalink.isp.security;
 
 import com.nexalink.isp.identity.application.AuthService;
+import com.nexalink.isp.identity.application.Permission;
 
 import java.util.Comparator;
 import java.util.List;
@@ -14,7 +15,7 @@ public final class CurrentUser {
 
     public String scopeOf(String code) {
         return profile.permissions().stream().filter(p -> p.code().equals(code))
-                .map(AuthService.Permission::scope)
+                .map(Permission::scope)
                 .min(Comparator.comparingInt(CurrentUser::scopeRank)).orElse(null);
     }
 

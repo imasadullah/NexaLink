@@ -60,6 +60,7 @@
 | E-17 | DOC-18 T-008; bootstrap command startup | Acceptance tested the bootstrap service but not command-mode application startup, so web-only beans requiring `RequestMappingHandlerMapping` prevented the no-web command context from starting. Load web controllers, filters, interceptors, exception advice, security headers, loopback Host validation and endpoint declaration scan only in servlet web applications. Preserve the endpoint scan's startup failure for undeclared endpoints in web mode; T-008 acceptance includes starting in command mode without a web server or scheduled jobs. |
 | E-18 | DOC-15 §4.3; DOC-18 T-009 | Add the CSP policy in D-043 to allow Angular runtime styles. T-009 acceptance includes checking a real browser with the console open and seeing no CSP errors. Any CSP change must be checked in a browser. |
 | E-20 | DOC-18 T-010; DOC-16 | Recovery-code password reset is NOT part of T-010; it becomes task T-010b. Vendor token and local reset command move to the licensing phase. |
+| E-21 | DOC-12 §1.1; V002 seeded role permissions | DOC-12 matrix omitted `connection.package_change` for ISP Owner and Manager; seeded data (V002) is correct; DOC-12 corrected. |
 | Deferred-fix note | AI_STATE.md §10 | E-18/E-19 are reserved for the auth fixes in AI_STATE section 10 and are not done yet. |
 
 ## 3. Decision Log (additions to DOC-01 §10 and DOC-04 §11)
@@ -172,3 +173,4 @@ After each task or discussion: add decisions (D-xxx), record deviations as errat
 | 0.2 | 2026-11-29 | Added auth acceptance resequencing E-15 and lockout escalation decision D-042 |
 | 0.3 | 2026-11-29 | Added T-008 reference-data ownership erratum E-16 |
 | 0.4 | 2026-11-30 | Added T-008 command-mode startup erratum E-17 |
+| 0.5 | 2026-12-07 | Added E-21 for the DOC-12 `connection.package_change` matrix mapping |

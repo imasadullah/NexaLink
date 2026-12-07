@@ -11,16 +11,16 @@ import java.util.function.Supplier;
 public class PermissionCache {
     private final Map<Long, CachedPermissions> cache = new ConcurrentHashMap<>();
 
-    public List<AuthService.Permission> get(long userId, long roleVersion,
-                                             Supplier<List<AuthService.Permission>> loader) {
+    public List<Permission> get(long userId, long roleVersion,
+                                Supplier<List<Permission>> loader) {
         CachedPermissions cached = cache.get(userId);
         if (cached == null || cached.roleVersion() != roleVersion) {
-            List<AuthService.Permission> permissions = List.copyOf(loader.get());
+            List<Permission> permissions = List.copyOf(loader.get());
             cached = new CachedPermissions(roleVersion, permissions);
             cache.put(userId, cached);
         }
         return List.copyOf(cached.permissions());
     }
 
-    private record CachedPermissions(long roleVersion, List<AuthService.Permission> permissions) {}
+    private record CachedPermissions(long roleVersion, List<Permission> permissions) {}
 }

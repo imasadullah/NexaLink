@@ -13,18 +13,18 @@ class PermissionCacheTest {
     void reusesPermissionsForSameRoleVersionAndReloadsWhenVersionChanges() {
         PermissionCache cache = new PermissionCache();
         AtomicInteger loads = new AtomicInteger();
-        List<AuthService.Permission> first = List.of(new AuthService.Permission("customer.view", "ALL"));
-        List<AuthService.Permission> changed = List.of(new AuthService.Permission("audit.view", "ALL"));
+        List<Permission> first = List.of(new Permission("customer.view", "ALL"));
+        List<Permission> changed = List.of(new Permission("audit.view", "ALL"));
 
-        List<AuthService.Permission> initial = cache.get(7L, 1L, () -> {
+        List<Permission> initial = cache.get(7L, 1L, () -> {
             loads.incrementAndGet();
             return first;
         });
-        List<AuthService.Permission> reused = cache.get(7L, 1L, () -> {
+        List<Permission> reused = cache.get(7L, 1L, () -> {
             loads.incrementAndGet();
             return changed;
         });
-        List<AuthService.Permission> refreshed = cache.get(7L, 2L, () -> {
+        List<Permission> refreshed = cache.get(7L, 2L, () -> {
             loads.incrementAndGet();
             return changed;
         });
@@ -33,7 +33,7 @@ class PermissionCacheTest {
         assertEquals(first, reused);
         assertEquals(changed, refreshed);
         assertThrows(UnsupportedOperationException.class,
-                () -> initial.add(new AuthService.Permission("role.manage", "ALL")));
+                () -> initial.add(new Permission("role.manage", "ALL")));
         assertEquals(2, loads.get());
     }
 }

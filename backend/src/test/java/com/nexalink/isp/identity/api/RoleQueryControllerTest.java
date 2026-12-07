@@ -16,6 +16,13 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -83,6 +90,63 @@ class RoleQueryControllerTest {
         assertTrue(detail.permissions().stream().allMatch(permission -> permission.dataScope() != null));
         assertFalse(detail.publicId().matches("\\d+"));
     }
+
+    @Test
+    void seededDefaultRolePermissionsMatchDoc12Matrix() throws Exception {
+        Path matrixPath = Path.of("..", "docs", "role-permission-matrix.md");
+        if (!Files.exists(matrixPath)) matrixPath = Path.of("docs", "role-permission-matrix.md");
+        Map<RolePermissionKey, String> expected = readDoc12Matrix(matrixPath);
+        Map<RolePermissionKey, String> actual = new HashMap<>();
+        jdbc.query("SELECT r.name,p.code,rp.data_scope FROM role r JOIN role_permission rp ON rp.role_id=r.id JOIN permission p ON p.id=rp.permission_id WHERE r.is_system=TRUE",
+                (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
+                    actual.put(new RolePermissionKey(rs.getString("name"), rs.getString("code")), rs.getString("data_scope"));
+                });
+
+        Set<String> expectedRoles = expected.keySet().stream().map(RolePermissionKey::role).collect(java.util.stream.Collectors.toSet());
+        Set<String> actualRoles = new HashSet<>(jdbc.queryForList("SELECT name FROM role WHERE is_system=TRUE", String.class));
+        java.util.List<String> differences = new java.util.ArrayList<>();
+        if (!expectedRoles.equals(actualRoles)) differences.add("default roles expected=" + expectedRoles + ", seeded=" + actualRoles);
+        expected.forEach((key, scope) -> {
+            String seededScope = actual.get(key);
+            if (seededScope == null) differences.add("missing seeded permission " + key);
+            else if (!scope.equals(seededScope)) differences.add("scope mismatch " + key + ": DOC-12=" + scope + ", seed=" + seededScope);
+        });
+        actual.forEach((key, scope) -> {
+            if (!expected.containsKey(key)) differences.add("unexpected seeded permission " + key + "=" + scope);
+        });
+        differences.sort(String::compareTo);
+        assertTrue(differences.isEmpty(), () -> "DOC-12 and seeded role_permission differences: " + String.join("; ", differences));
+        assertEquals(6, expectedRoles.size(), "DOC-12 should contain six default roles.");
+    }
+
+    private static Map<RolePermissionKey, String> readDoc12Matrix(Path path) throws IOException {
+        Map<RolePermissionKey, String> matrix = new HashMap<>();
+        for (String line : Files.readAllLines(path)) {
+            String[] cells = line.trim().split("\\|");
+            if (cells.length < 8) continue;
+            String code = cells[1].trim().replace("`", "");
+            if (!code.matches("[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)+")) continue;
+            String[] roles = {"ISP Owner", "Manager", "Installation Technician", "Network Technician", "Customer Support", "Cashier / Accountant"};
+            for (int roleIndex = 0; roleIndex < roles.length; roleIndex++) {
+                String marker = cells[roleIndex + 2].trim();
+                // V describes limited capability; only A and C narrow the record data scope.
+                String scope = switch (marker) {
+                    case "✔", "V" -> "ALL";
+                    case "A" -> "ASSIGNED";
+                    case "C" -> "OWN_CREATED";
+                    case "–" -> null;
+                    default -> throw new IllegalStateException("Unknown DOC-12 matrix marker '" + marker + "' for " + code);
+                };
+                if (scope != null) {
+                    RolePermissionKey key = new RolePermissionKey(roles[roleIndex], code);
+                    if (matrix.put(key, scope) != null) throw new IllegalStateException("Duplicate DOC-12 matrix entry " + key);
+                }
+            }
+        }
+        return matrix;
+    }
+
+    private record RolePermissionKey(String role, String permission) {}
 
     @Test
     void unknownPublicIdReturnsStandard404() throws Exception {

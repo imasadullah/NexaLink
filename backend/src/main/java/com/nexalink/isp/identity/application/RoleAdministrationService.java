@@ -142,13 +142,13 @@ public class RoleAdministrationService {
         if (!missing.isEmpty()) throw validation("permissions", "MISSING_DEPENDENCY", "Required permissions are missing: " + String.join(", ", missing));
 
         boolean owner = actorProfile.roles().contains("ISP Owner");
-        Set<String> held = actorProfile.permissions().stream().map(AuthService.Permission::code).collect(java.util.stream.Collectors.toSet());
+        Set<String> held = actorProfile.permissions().stream().map(Permission::code).collect(java.util.stream.Collectors.toSet());
         if (!AuthorizationRules.mayGrant(held, codes, owner)) {
             throw validation("permissions", "PERMISSION_ESCALATION", "You cannot grant a permission you do not hold.");
         }
         if (!owner) {
             Map<String, String> heldScopes = actorProfile.permissions().stream().collect(java.util.stream.Collectors.toMap(
-                    AuthService.Permission::code, AuthService.Permission::scope, (a, b) -> scopeRank(a) <= scopeRank(b) ? a : b));
+                    Permission::code, Permission::scope, (a, b) -> scopeRank(a) <= scopeRank(b) ? a : b));
             for (PermissionAssignment assignment : assignments) {
                 String heldScope = heldScopes.get(assignment.permissionCode());
                 if (heldScope != null && scopeRank(assignment.dataScope()) < scopeRank(heldScope)) {

@@ -1,6 +1,7 @@
 package com.nexalink.isp.security;
 
 import com.nexalink.isp.identity.application.AuthService;
+import com.nexalink.isp.identity.application.Permission;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -11,9 +12,9 @@ import static org.junit.jupiter.api.Assertions.*;
 class CurrentUserTest {
     @Test void permissionScopesUseBroadestGrant() {
         CurrentUser user = new CurrentUser(profile(List.of(
-                new AuthService.Permission("customer.view", "OWN_CREATED"),
-                new AuthService.Permission("customer.view", "ALL"),
-                new AuthService.Permission("connection.view", "ASSIGNED"))));
+                new Permission("customer.view", "OWN_CREATED"),
+                new Permission("customer.view", "ALL"),
+                new Permission("connection.view", "ASSIGNED"))));
         assertTrue(user.has("customer.view"));
         assertEquals("ALL", user.scopeOf("customer.view"));
         assertEquals("ASSIGNED", user.scopeOf("connection.view"));
@@ -64,7 +65,7 @@ class CurrentUserTest {
         assertArrayEquals(new String[]{"audit.view"}, login.getMethodAnnotation(RequiresPermission.class).value());
         var request = new org.springframework.mock.web.MockHttpServletRequest();
         request.setAttribute(com.nexalink.isp.identity.api.SessionAuthenticationFilter.CURRENT_PROFILE,
-                profile(List.of(new AuthService.Permission("audit.view", "ALL"))));
+                profile(List.of(new Permission("audit.view", "ALL"))));
         assertTrue(new AuthorizationConfiguration.AuthorizationInterceptor().preHandle(request,
                 new org.springframework.mock.web.MockHttpServletResponse(), audit));
     }
@@ -74,7 +75,7 @@ class CurrentUserTest {
                 new SensitiveController(), SensitiveController.class.getMethod("route"));
         org.springframework.mock.web.MockHttpServletRequest request = new org.springframework.mock.web.MockHttpServletRequest();
         request.setAttribute(com.nexalink.isp.identity.api.SessionAuthenticationFilter.CURRENT_PROFILE, profile(List.of(
-                new AuthService.Permission("payment.reverse", "ALL"))));
+                new Permission("payment.reverse", "ALL"))));
         org.springframework.mock.web.MockHttpServletResponse response = new org.springframework.mock.web.MockHttpServletResponse();
         boolean allowed = new AuthorizationConfiguration.AuthorizationInterceptor().preHandle(request, response, method);
         assertFalse(allowed);
@@ -99,7 +100,7 @@ class CurrentUserTest {
                 java.util.Set.of("customer.view")).isEmpty());
     }
 
-    private AuthService.Profile profile(List<AuthService.Permission> permissions) {
+    private AuthService.Profile profile(List<Permission> permissions) {
         Instant now = Instant.parse("2026-01-01T00:00:00Z");
         return new AuthService.Profile("public-user-id", "tester", "Test User", "employee-public-id",
                 List.of(), permissions, false, 1, false, now, now, now.plusSeconds(60), now.plusSeconds(600));
