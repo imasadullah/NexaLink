@@ -38,7 +38,7 @@
 
 ## 5. In-progress checkpoint
 T-010 part 2b implementation is committed as `624a32c`; this task remains in progress pending database-backed verification. Done: unlock and temporary password reset clear all D-042 lockout fields; reset ends existing sessions; active Owner rows are locked with `SELECT ... FOR UPDATE` before deactivation or role changes; API and concurrent deactivation coverage added; recent-auth declarations match DOC-11. Remaining: run database-backed package and resolve any failures. Uncommitted files: none. Current problem: `mysql` CLI is unavailable; prior MySQL admin ping failed with `Wrong or unknown protocol`. Maven wrapper and pinned Java are present, but DB-backed package verification remains unavailable in this sandbox. Neither Maven nor MySQL was run. Exact next action: run `cd backend && set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` when DB protocol access is available; after verification, continue T-010 part 2c in a new session.
-Verification update (2026-12-08): working tree was clean at session start; no Maven/MySQL execution attempted under the sandbox rule. The pending action remains the DB-backed package command above when protocol access is available.
+Verification update (2026-12-08): working tree was clean at session start; `mysql` is unavailable and prior MySQL admin ping failed with `Wrong or unknown protocol`. No Maven/MySQL execution attempted under the sandbox rule. The pending action remains the DB-backed package command above when protocol access is available.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied; DB variables are external and no `.zshrc` modification was needed for database configuration.
