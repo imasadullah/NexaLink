@@ -344,13 +344,13 @@ class RoleQueryControllerTest {
     @Test
     void rejectsEditingHeldRoleProtectedOwnerPermissionsAndEscalation() throws Exception {
         Session owner = ownerSession();
-        Session limited = roleManagerSession();
         String ownRoleId = jdbc.queryForObject("SELECT r.public_id FROM role r JOIN user_role ur ON ur.role_id=r.id JOIN app_user u ON u.id=ur.user_id WHERE u.username_normalized=?", String.class, username);
         mvc.perform(put("/api/v1/roles/{id}/permissions", ownRoleId).header("Host", "localhost")
                         .cookie(owner.sessionCookie(), owner.csrfCookie()).header("X-CSRF-Token", owner.csrf())
                         .contentType("application/json").content("{\"version\":0,\"permissions\":[]}"))
                 .andExpect(status().isConflict());
 
+        Session limited = roleManagerSession();
         long ownerRoleId = jdbc.queryForObject("SELECT id FROM role WHERE name='ISP Owner'", Long.class);
         mvc.perform(put("/api/v1/roles/{id}/permissions", jdbc.queryForObject("SELECT public_id FROM role WHERE name='ISP Owner'", String.class)).header("Host", "localhost")
                         .cookie(limited.sessionCookie(), limited.csrfCookie()).header("X-CSRF-Token", limited.csrf())
@@ -361,7 +361,7 @@ class RoleQueryControllerTest {
                         .cookie(limited.sessionCookie(), limited.csrfCookie()).header("X-CSRF-Token", limited.csrf())
                         .contentType("application/json").content("{\"version\":0,\"permissions\":[]}"))
                 .andExpect(status().isConflict());
-        String target = createRole(owner, "Escalation target " + UUID.randomUUID());
+        String target = createRole(limited, "Escalation target " + UUID.randomUUID());
         mvc.perform(put("/api/v1/roles/{id}/permissions", target).header("Host", "localhost")
                         .cookie(limited.sessionCookie(), limited.csrfCookie()).header("X-CSRF-Token", limited.csrf())
                         .contentType("application/json").content("{\"version\":0,\"permissions\":[{\"permissionCode\":\"installation.view\",\"dataScope\":\"ALL\"}]}"))
