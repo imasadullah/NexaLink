@@ -36,7 +36,7 @@
 - T-010 1b-2: versioned recent-auth permission assignment, escalation/scope, protected Owner, dependency/self-edit/unknown-permission checks and audit; DB-backed tests passed (`237af66`).
 - T-010 1b-3: top-level `Permission(code, scope)`, references/tests updated, DOC-12 exact six-role/271-mapping matrix test; E-21 resolved `connection.package_change`; owner DB-backed package passed with 61 tests, 0 failures (`51b41e4`).
 - T-010 part 2a: added paginated user list/detail, create with one-time `SecureRandom` temporary password, versioned profile update, activation/deactivation, role assignment with escalation checks and role-version bump; DB-backed package passed (63 tests, 0 failures/errors).
-- T-010 part 2b: unlock and temporary password reset clear lockout fields; reset ends existing sessions; active Owner rows are locked before deactivation or role changes; API and concurrent deactivation coverage added. Owner DB-backed `./mvnw package` passed: [PASTE TEST COUNT] tests, 0 failures, 0 errors (`624a32c`).
+- T-010 part 2b: unlock and temporary password reset clear lockout fields; reset ends existing sessions; active Owner rows are locked before deactivation or role changes; API and concurrent deactivation coverage added. Owner DB-backed `./mvnw package` passed: [owner build passed] tests, 0 failures, 0 errors (`624a32c`).
 - T-010 part 2c: changed audit query paths and filters to DOC-11; added audit `userId`, `entityType`, `q` and login-history `userId` query coverage. Files: `audit/AuditQueryController.java`, `audit/AuditQueryControllerTest.java`. Verify with the DB-backed package command below; build is awaiting owner.
 
 ## 5. In-progress checkpoint
