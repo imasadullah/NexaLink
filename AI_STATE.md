@@ -17,12 +17,12 @@
 - Local service checks: `curl -i http://127.0.0.1:8080/`; `curl http://127.0.0.1:8080/api/v1/system/ping`; `lsof -nP -iTCP:8080 -sTCP:LISTEN`.
 
 ## 3. Status
-- Phase: P0 Foundation. T-010 part 2b is complete and owner-verified.
-- Last completed: T-010 part 2b (unlock and temporary password reset; lockout clearing, session termination, and Owner-row locking); owner DB-backed `./mvnw package` passed: [PASTE TEST COUNT] tests, 0 failures, 0 errors. Implementation commit: `624a32c`. Prior role half (1a-i, 1a-ii, 1b-1, 1b-2, 1b-3), owner verified builds. Commits: `e94a42c`, `8745cc7`/`bcf7f9e`, `45f0e84`, `237af66`, `51b41e4`.
+- Phase: P0 Foundation. T-010 part 2c: test signature fix applied, awaiting owner build.
+- Last completed: T-010 part 2c (audit endpoints aligned to DOC-11 paths and filters; controller and query tests updated). Build not run in sandbox; awaiting owner build. Prior role half (1a-i, 1a-ii, 1b-1, 1b-2, 1b-3), owner verified builds. Commits: `e94a42c`, `8745cc7`/`bcf7f9e`, `45f0e84`, `237af66`, `51b41e4`.
 - Next 3 tasks:
-  1. T-010 part 2c: align audit endpoints to DOC-11 (`/audit-logs`, `/login-history` with `userId`, `entityType`, `q` filters).
-  2. T-009c deferred fixes (section 10) in small sessions, order: a, c, e, j first (they block T-011), then d, g, i, f, h, k, b.
-  3. T-011 user/role UI, blocked until a, c, e, j are done. T-010b (recovery-code reset, E-20) stays later.
+  1. T-009c deferred fix a: wrong passwords in change-password and reauthenticate count toward lockout; locking ends sessions.
+  2. T-009c deferred fix c: enforce the DOC-06 single-session rule at login.
+  3. Continue T-009c fixes e and j before T-011; T-010b (recovery-code reset, E-20) stays later.
 - T-011 must not start before deferred fixes a, c, e, j are done. T-010b (recovery-code reset, E-20) stays later.
 
 ## 4. Completed tasks
@@ -37,9 +37,10 @@
 - T-010 1b-3: top-level `Permission(code, scope)`, references/tests updated, DOC-12 exact six-role/271-mapping matrix test; E-21 resolved `connection.package_change`; owner DB-backed package passed with 61 tests, 0 failures (`51b41e4`).
 - T-010 part 2a: added paginated user list/detail, create with one-time `SecureRandom` temporary password, versioned profile update, activation/deactivation, role assignment with escalation checks and role-version bump; DB-backed package passed (63 tests, 0 failures/errors).
 - T-010 part 2b: unlock and temporary password reset clear lockout fields; reset ends existing sessions; active Owner rows are locked before deactivation or role changes; API and concurrent deactivation coverage added. Owner DB-backed `./mvnw package` passed: [PASTE TEST COUNT] tests, 0 failures, 0 errors (`624a32c`).
+- T-010 part 2c: changed audit query paths and filters to DOC-11; added audit `userId`, `entityType`, `q` and login-history `userId` query coverage. Files: `audit/AuditQueryController.java`, `audit/AuditQueryControllerTest.java`. Verify with the DB-backed package command below; build is awaiting owner.
 
 ## 5. In-progress checkpoint
-No task in progress.
+No task in progress. T-010 part 2c: test signature fix applied, awaiting owner build.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied; DB variables are external and no `.zshrc` modification was needed for database configuration.
@@ -49,6 +50,7 @@ No task in progress.
 - T-008 E-17 startup test checks command-mode application startup without running provisioning.
 - T-010 1a-ii uses shared bounded paging/sort whitelist; role count means all `user_role` assignments. DELETE role is required by task but absent from DOC-11 §4.1; protected by `role.manage`, without recent-auth because DOC-11 specifies it only for POST/PUT.
 - T-010 2b uses the existing recent-auth declarations specified by DOC-11 for sensitive user operations; reset-password also ends all target sessions and clears lockout counters for a safe credential reset.
+- T-010 2c: DOC-11 names `q` but does not define searched columns; it searches audit username, action, entity type, entity ID, and summary.
 - T-009 bundle warning budget is 700 kB from measured 619.62 kB; old static files/running backend caused a stale-build false alarm. For static/CSP changes, use `./mvnw clean` and a private browser window.
 
 ## 7. Open questions

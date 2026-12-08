@@ -55,12 +55,16 @@ class CurrentUserTest {
 
     @Test void auditQueryEndpointsRequireAuditViewPermission() throws Exception {
         var controller = new com.nexalink.isp.audit.AuditQueryController(null);
+        var auditMethod = java.util.Arrays.stream(controller.getClass().getDeclaredMethods())
+                .filter(method -> method.getName().equals("audit"))
+                .findFirst().orElseThrow();
+        var loginHistoryMethod = java.util.Arrays.stream(controller.getClass().getDeclaredMethods())
+                .filter(method -> method.getName().equals("loginHistory"))
+                .findFirst().orElseThrow();
         var audit = new org.springframework.web.method.HandlerMethod(controller,
-                controller.getClass().getMethod("audit", int.class, int.class, String.class, String.class,
-                        String.class, java.time.Instant.class, java.time.Instant.class));
+                auditMethod);
         var login = new org.springframework.web.method.HandlerMethod(controller,
-                controller.getClass().getMethod("loginHistory", int.class, int.class, String.class,
-                        String.class, java.time.Instant.class, java.time.Instant.class));
+                loginHistoryMethod);
         assertArrayEquals(new String[]{"audit.view"}, audit.getMethodAnnotation(RequiresPermission.class).value());
         assertArrayEquals(new String[]{"audit.view"}, login.getMethodAnnotation(RequiresPermission.class).value());
         var request = new org.springframework.mock.web.MockHttpServletRequest();
