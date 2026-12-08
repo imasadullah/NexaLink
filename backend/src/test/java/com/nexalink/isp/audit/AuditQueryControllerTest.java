@@ -43,8 +43,8 @@ class AuditQueryControllerTest {
 
     @Test
     void auditQueriesFilterAndPaginateInDescendingTimeOrder() {
-        var first = queries.audit(0, 1, username, "USER_UPDATED", "SUCCESS", EARLIER, LATER.plusSeconds(1));
-        var second = queries.audit(1, 1, username, "USER_UPDATED", "SUCCESS", EARLIER, LATER.plusSeconds(1));
+        var first = queries.audit(0, 1, null, "USER_UPDATED", "APP_USER", "query test", EARLIER, LATER.plusSeconds(1));
+        var second = queries.audit(1, 1, null, "USER_UPDATED", "APP_USER", "query test", EARLIER, LATER.plusSeconds(1));
 
         assertEquals(2, first.total());
         assertEquals(1, first.items().size());
@@ -52,13 +52,14 @@ class AuditQueryControllerTest {
         assertEquals("USER_UPDATED", first.items().getFirst().action());
         assertEquals(1, second.items().size());
         assertEquals(EARLIER, second.items().getFirst().occurredAt());
-        assertEquals(1, queries.audit(0, 20, username, "LOGIN_FAILURE", "FAILED", null, null).total());
+        assertEquals(1, queries.audit(0, 20, null, "LOGIN_FAILURE", null, username, null, null).total());
+        assertEquals(0, queries.audit(0, 20, UUID.randomUUID().toString(), null, null, null, null, null).total());
     }
 
     @Test
     void loginHistoryQueriesFilterAndPaginateInDescendingTimeOrder() {
-        var first = queries.loginHistory(0, 1, username, "FAILED", EARLIER, LATER.plusSeconds(1));
-        var second = queries.loginHistory(1, 1, username, "FAILED", EARLIER, LATER.plusSeconds(1));
+        var first = queries.loginHistory(0, 1, null, "FAILED", EARLIER, LATER.plusSeconds(1));
+        var second = queries.loginHistory(1, 1, null, "FAILED", EARLIER, LATER.plusSeconds(1));
 
         assertEquals(2, first.total());
         assertEquals(1, first.items().size());
@@ -66,12 +67,13 @@ class AuditQueryControllerTest {
         assertEquals("FAILED", first.items().getFirst().result());
         assertEquals(1, second.items().size());
         assertEquals(EARLIER, second.items().getFirst().occurredAt());
-        assertEquals(1, queries.loginHistory(0, 20, username + "x", "SUCCESS", null, null).total());
+        assertEquals(1, queries.loginHistory(0, 20, null, "SUCCESS", null, null).total());
+        assertEquals(0, queries.loginHistory(0, 20, UUID.randomUUID().toString(), null, null, null).total());
     }
 
     private void insertAudit(Instant occurredAt, String action, String result) {
         jdbc.update("INSERT INTO audit_log (occurred_at,user_id,username,action,entity_type,entity_id,summary,details,result,correlation_id) " +
-                        "VALUES (?,NULL,?,?,NULL,NULL,'synthetic query test',NULL,?,?)", Timestamp.from(occurredAt), username,
+                        "VALUES (?,NULL,?,?,'APP_USER',NULL,'synthetic query test',NULL,?,?)", Timestamp.from(occurredAt), username,
                 action, result, UUID.randomUUID().toString());
     }
 

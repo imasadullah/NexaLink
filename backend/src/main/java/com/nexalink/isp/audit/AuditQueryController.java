@@ -16,22 +16,27 @@ import java.util.Set;
 
 @RestController
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-@RequestMapping("/api/v1/audit")
+@RequestMapping("/api/v1")
 public class AuditQueryController {
     private final JdbcTemplate jdbc;
 
     public AuditQueryController(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
-    @GetMapping("/entries")
+    @GetMapping("/audit-logs")
     @RequiresPermission("audit.view")
     public Page<AuditEntryResponse> audit(@RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size, @RequestParam(required = false) String username,
-            @RequestParam(required = false) String action, @RequestParam(required = false) String result,
+            @RequestParam(defaultValue = "20") int size, @RequestParam(required = false) String userId,
+            @RequestParam(required = false) String action, @RequestParam(required = false) String entityType,
+            @RequestParam(required = false) String q,
             @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to) {
         PagingParameters paging = PagingParameters.of(page, size, null, Set.of());
-        String where = " WHERE (? IS NULL OR username = ?) AND (? IS NULL OR action = ?) AND " +
-                "(? IS NULL OR result = ?) AND (? IS NULL OR occurred_at >= ?) AND (? IS NULL OR occurred_at < ?)";
-        Object[] filters = {username, username, action, action, result, result, from, timestamp(from), to, timestamp(to)};
+        String where = " WHERE (? IS NULL OR user_id=(SELECT id FROM app_user WHERE public_id=?)) AND " +
+                "(? IS NULL OR action = ?) AND (? IS NULL OR entity_type = ?) AND " +
+                "(? IS NULL OR username LIKE ? OR action LIKE ? OR entity_type LIKE ? OR entity_id LIKE ? OR summary LIKE ?) AND " +
+                "(? IS NULL OR occurred_at >= ?) AND (? IS NULL OR occurred_at < ?)";
+        String query = q == null ? null : "%" + q.trim() + "%";
+        Object[] filters = {userId, userId, action, action, entityType, entityType,
+                q, query, query, query, query, query, from, timestamp(from), to, timestamp(to)};
         long total = jdbc.queryForObject("SELECT COUNT(*) FROM audit_log" + where, Long.class, filters);
         List<AuditEntryResponse> rows = jdbc.query("SELECT occurred_at,user_id,username,action,entity_type,entity_id,summary,result,correlation_id FROM audit_log" +
                 where + " ORDER BY occurred_at DESC,id DESC LIMIT ? OFFSET ?", (rs, n) -> new AuditEntryResponse(
@@ -44,13 +49,13 @@ public class AuditQueryController {
     @GetMapping("/login-history")
     @RequiresPermission("audit.view")
     public Page<LoginHistoryResponse> loginHistory(@RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size, @RequestParam(required = false) String username,
+            @RequestParam(defaultValue = "20") int size, @RequestParam(required = false) String userId,
             @RequestParam(required = false) String result, @RequestParam(required = false) Instant from,
             @RequestParam(required = false) Instant to) {
         PagingParameters paging = PagingParameters.of(page, size, null, Set.of());
-        String where = " WHERE (? IS NULL OR username_attempted = ?) AND (? IS NULL OR result = ?) AND " +
+        String where = " WHERE (? IS NULL OR user_id=(SELECT id FROM app_user WHERE public_id=?)) AND (? IS NULL OR result = ?) AND " +
                 "(? IS NULL OR occurred_at >= ?) AND (? IS NULL OR occurred_at < ?)";
-        Object[] filters = {username, username, result, result, from, timestamp(from), to, timestamp(to)};
+        Object[] filters = {userId, userId, result, result, from, timestamp(from), to, timestamp(to)};
         long total = jdbc.queryForObject("SELECT COUNT(*) FROM login_history" + where, Long.class, filters);
         List<LoginHistoryResponse> rows = jdbc.query("SELECT occurred_at,username_attempted,user_id,result,reason,session_id FROM login_history" +
                 where + " ORDER BY occurred_at DESC,id DESC LIMIT ? OFFSET ?", (rs, n) -> new LoginHistoryResponse(
