@@ -16,7 +16,7 @@
 - Local service checks: `curl -i http://127.0.0.1:8080/`; `curl http://127.0.0.1:8080/api/v1/system/ping`; `lsof -nP -iTCP:8080 -sTCP:LISTEN`.
 
 ## 3. Status
-- Phase: P0 Foundation. T-010 part 2b implementation is done; database-backed verification is pending.
+- Phase: P0 Foundation. T-010 part 2b implementation is done; database-backed verification is pending because this sandbox lacks MySQL protocol access.
 - Last completed: T-010 part 2a (user list/detail/create/update, activation, role assignment); DB-backed package: 63 tests, 0 failures/errors. T-010 part 2b implementation is complete; DB-backed verification is pending because sandbox MySQL connection failed (`Wrong or unknown protocol`). Prior role half (1a-i, 1a-ii, 1b-1, 1b-2, 1b-3), owner verified builds. Commits: `e94a42c`, `8745cc7`/`bcf7f9e`, `45f0e84`, `237af66`, `51b41e4`.
 - Next 3 tasks:
   1. Finish T-010 part 2b verification when sandbox MySQL protocol access works.
@@ -38,6 +38,7 @@
 
 ## 5. In-progress checkpoint
 T-010 part 2b implementation is committed as `624a32c`; this task remains in progress pending database-backed verification. Done: unlock and temporary password reset clear all D-042 lockout fields; reset ends existing sessions; active Owner rows are locked with `SELECT ... FOR UPDATE` before deactivation or role changes; API and concurrent deactivation coverage added; recent-auth declarations match DOC-11. Remaining: run database-backed package and resolve any failures. Uncommitted files: `AI_STATE.md` only (this checkpoint update). Current problem: previous MySQL admin ping failed with `Wrong or unknown protocol`; Maven was not run. Exact next action: run `cd backend && set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` when DB protocol access is available; after verification, continue T-010 part 2c in a new session.
+Verification update (2026-12-08): repository is clean apart from this handoff edit; the `mysql` CLI is unavailable in this sandbox. Per the sandbox rule, neither Maven nor MySQL was run. The pending action remains the DB-backed package command above when protocol access is available.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied; DB variables are external and no `.zshrc` modification was needed for database configuration.
