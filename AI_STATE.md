@@ -17,7 +17,7 @@
 - Local service checks: `curl -i http://127.0.0.1:8080/`; `curl http://127.0.0.1:8080/api/v1/system/ping`; `lsof -nP -iTCP:8080 -sTCP:LISTEN`.
 
 ## 3. Status
-- Phase: P0 Foundation. T-009c deferred fix a implemented; awaiting owner DB-backed package.
+- Phase: P0 Foundation. T-009c deferred fix a completed; awaiting owner DB-backed package.
 - Last completed: T-009c deferred fix a (change-password and reauthentication failures update lockout state; reaching lockout ends active sessions). Build not run in sandbox; awaiting owner build. Prior role half (1a-i, 1a-ii, 1b-1, 1b-2, 1b-3), owner verified builds. Commits: `e94a42c`, `8745cc7`/`bcf7f9e`, `45f0e84`, `237af66`, `51b41e4`.
 - Next 3 tasks:
   1. T-009c deferred fix c: enforce the DOC-06 single-session rule at login.
@@ -38,15 +38,15 @@
 - T-010 part 2a: added paginated user list/detail, create with one-time `SecureRandom` temporary password, versioned profile update, activation/deactivation, role assignment with escalation checks and role-version bump; DB-backed package passed (63 tests, 0 failures/errors).
 - T-010 part 2b: unlock and temporary password reset clear lockout fields; reset ends existing sessions; active Owner rows are locked before deactivation or role changes; API and concurrent deactivation coverage added. Owner DB-backed `./mvnw package` passed: [owner build passed] tests, 0 failures, 0 errors (`624a32c`).
 - T-010 part 2c: changed audit query paths and filters to DOC-11; added audit `userId`, `entityType`, `q` and login-history `userId` query coverage. Files: `audit/AuditQueryController.java`, `audit/AuditQueryControllerTest.java`. Verify with the DB-backed package command below; build is awaiting owner.
-- T-009c deferred fix a: wrong passwords in change-password and reauthentication now count toward lockout; threshold lock ends active sessions. Files: `identity/application/AuthService.java`, `identity/AuthServiceTest.java`. DB-backed package not run in sandbox; awaiting owner build.
+- T-009c deferred fix a: wrong passwords in change-password and reauthentication now count toward lockout; threshold lock ends active sessions. Files: `identity/application/AuthService.java`, `identity/AuthServiceTest.java`. Build not run in sandbox; awaiting owner build.
 
 ## 5. In-progress checkpoint
-Task: T-009c deferred fix a — wrong-password lockout for change-password and reauthentication.
-- Done so far: AuthService now records bad-password failures in shared account lockout fields for both flows, persists AuthException transactions, and ends all active sessions with reason `LOCKOUT` when the threshold is reached. Added focused database tests for both flows.
-- Remaining: Await owner DB-backed package result.
-- Uncommitted files: `backend/src/main/java/com/nexalink/isp/identity/application/AuthService.java`, `backend/src/test/java/com/nexalink/isp/identity/AuthServiceTest.java`, `AI_STATE.md`.
-- Current problem: Maven/MySQL are unavailable in this sandbox; no build or test run.
-- Exact next action: From repository root run `cd backend && set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package`.
+Task: T-009c deferred fix a — complete; wrong-password lockout coverage added for change-password and reauthentication.
+- Done so far: `AuthService` records failures against the shared lockout counter, persists the failure transaction, and ends all active sessions with reason `LOCKOUT` at the threshold. Focused database tests cover both password flows.
+- Remaining: Await owner DB-backed package result (build not run in sandbox).
+- Uncommitted files: `AI_STATE.md` only; implementation is committed as `282d1dd`.
+- Current problem: none.
+- Exact next action: Owner runs `cd backend && set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package`; continue deferred fix c in a new task session.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied; DB variables are external and no `.zshrc` modification was needed for database configuration.
