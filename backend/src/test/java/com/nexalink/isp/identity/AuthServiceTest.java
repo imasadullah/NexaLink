@@ -290,6 +290,40 @@ class AuthServiceTest {
                 login.profile().sessionId()));
     }
 
+    @Test
+    void wrongPasswordDuringChangePasswordCountsTowardLockoutAndEndsSessions() {
+        assertPasswordFlowLocksAccount((token) -> auth.changePassword(token,
+                "wrong synthetic password", "New synthetic pass 48"));
+    }
+
+    @Test
+    void wrongPasswordDuringReauthenticationCountsTowardLockoutAndEndsSessions() {
+        assertPasswordFlowLocksAccount((token) -> auth.reauthenticate(token, "wrong synthetic password"));
+    }
+
+    private void assertPasswordFlowLocksAccount(java.util.function.Consumer<String> attempt) {
+        createUser();
+        AuthService.LoginResult login = auth.login(username, "Safe synthetic pass 29", "test-agent");
+
+        for (int count = 1; count < 5; count++) {
+            assertEquals("AUTH_INVALID_CREDENTIALS", assertThrows(AuthException.class,
+                    () -> attempt.accept(login.token())).code());
+            assertEquals(count, jdbc.queryForObject("SELECT failed_attempts FROM app_user WHERE username_normalized=?",
+                    Integer.class, username));
+        }
+        AuthException locked = assertThrows(AuthException.class, () -> attempt.accept(login.token()));
+
+        assertEquals("AUTH_ACCOUNT_LOCKED", locked.code());
+        assertEquals(5, jdbc.queryForObject("SELECT failed_attempts FROM app_user WHERE username_normalized=?",
+                Integer.class, username));
+        assertNotNull(jdbc.queryForObject("SELECT locked_until FROM app_user WHERE username_normalized=?",
+                java.sql.Timestamp.class, username));
+        assertEquals("LOCKOUT", jdbc.queryForObject("SELECT end_reason FROM user_session WHERE id=?",
+                String.class, login.profile().sessionId()));
+        assertEquals(5, jdbc.queryForObject("SELECT COUNT(*) FROM login_history WHERE username_attempted=? " +
+                "AND result='FAILURE'", Integer.class, username));
+    }
+
     private void createUser() {
         username = "auth-test-" + UUID.randomUUID().toString().substring(0, 12);
         var now = java.sql.Timestamp.from(Instant.now());

@@ -177,11 +177,12 @@ public class AuthService {
         return profile(row, sessionId, idle, absolute);
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = AuthException.class)
     public void changePassword(String token, String currentPassword, String newPassword) {
         Instant now = clock.instant();
         List<Map<String, Object>> rows = jdbc.queryForList("""
-                SELECT s.id AS session_id, s.user_id, u.username, u.password_hash
+                SELECT s.id AS session_id, s.user_id, u.username, u.password_hash,
+                       u.failed_attempts, u.locked_until, u.consecutive_lockouts
                 FROM user_session s JOIN app_user u ON u.id=s.user_id
                 WHERE s.token_hash=? AND s.ended_at IS NULL AND s.idle_expires_at>? AND s.absolute_expires_at>?
                   AND u.status='ACTIVE'
@@ -192,7 +193,9 @@ public class AuthService {
         long sessionId = ((Number) row.get("session_id")).longValue();
         long userId = ((Number) row.get("user_id")).longValue();
         String currentHash = (String) row.get("password_hash");
-        if (!passwords.matches(currentPassword, currentHash)) throw AuthException.invalidCredentials();
+        if (!passwords.matches(currentPassword, currentHash)) {
+            throw recordPasswordFailure(row, now);
+        }
         try {
             passwordPolicy.validate(newPassword, (String) row.get("username"));
         } catch (IllegalArgumentException exception) {
@@ -219,20 +222,46 @@ public class AuthService {
                 String.valueOf(userId), "User changed password", "SUCCESS");
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = AuthException.class)
     public Instant reauthenticate(String token, String password) {
         Instant now = clock.instant();
         List<Map<String, Object>> rows = jdbc.queryForList("""
-                SELECT s.id AS session_id, u.password_hash
+                SELECT s.id AS session_id, s.user_id, u.username, u.password_hash,
+                       u.failed_attempts, u.locked_until, u.consecutive_lockouts
                 FROM user_session s JOIN app_user u ON u.id=s.user_id
                 WHERE s.token_hash=? AND s.ended_at IS NULL AND s.idle_expires_at>? AND s.absolute_expires_at>?
                   AND u.status='ACTIVE'
+                FOR UPDATE
                 """, sha256(token), java.sql.Timestamp.from(now), java.sql.Timestamp.from(now));
         if (rows.isEmpty()) throw AuthException.unauthenticated();
         Map<String, Object> row = rows.getFirst();
-        if (!passwords.matches(password, (String) row.get("password_hash"))) throw AuthException.invalidCredentials();
+        if (!passwords.matches(password, (String) row.get("password_hash"))) {
+            throw recordPasswordFailure(row, now);
+        }
         jdbc.update("UPDATE user_session SET reauth_at=? WHERE id=?", java.sql.Timestamp.from(now), row.get("session_id"));
         return now.plus(REAUTH_WINDOW);
+    }
+
+    private AuthException recordPasswordFailure(Map<String, Object> user, Instant now) {
+        long userId = ((Number) user.get("user_id")).longValue();
+        long sessionId = ((Number) user.get("session_id")).longValue();
+        int failures = ((Number) user.get("failed_attempts")).intValue() + 1;
+        int maxAttempts = systemSettingInt("security.lockout_max_attempts", DEFAULT_LOCKOUT_MAX_ATTEMPTS, 3, 10);
+        int lockoutCount = ((Number) user.get("consecutive_lockouts")).intValue();
+        int baseMinutes = systemSettingInt("security.lockout_minutes", DEFAULT_LOCKOUT_MINUTES, 5, 120);
+        Instant lockedUntil = failures >= maxAttempts
+                ? now.plus(Duration.ofMinutes(lockoutDurationMinutes(baseMinutes, lockoutCount))) : null;
+        jdbc.update("UPDATE app_user SET failed_attempts=?, locked_until=?, consecutive_lockouts=consecutive_lockouts+?, updated_at=? WHERE id=?",
+                failures, lockedUntil == null ? null : java.sql.Timestamp.from(lockedUntil), lockedUntil == null ? 0 : 1,
+                java.sql.Timestamp.from(now), userId);
+        recordLogin((String) user.get("username"), userId, "FAILURE",
+                lockedUntil == null ? "INVALID_CREDENTIALS" : "LOCKOUT", sessionId, now);
+        if (lockedUntil != null) {
+            jdbc.update("UPDATE user_session SET ended_at=?, end_reason='LOCKOUT' WHERE user_id=? AND ended_at IS NULL",
+                    java.sql.Timestamp.from(now), userId);
+            return AuthException.locked(lockedUntil);
+        }
+        return AuthException.invalidCredentials();
     }
 
     private static ApiValidationException validation(String field, String code, String message) {
