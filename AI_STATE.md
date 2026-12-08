@@ -10,18 +10,19 @@
 
 ## 2. Commands
 - DB-backed backend package (real MySQL test schema): `cd backend && set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package`.
+- Sandbox cannot run Maven or MySQL. Owner runs the DB-backed package and reports the result; Codex must never mark a task 'verification pending' as in progress. Record 'awaiting owner build' in one line and finish the task.
 - Backend tests/package: from `backend/`, `./mvnw test` / `./mvnw package` (JDK on `PATH`). Backend dev server: `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev`.
 - Frontend: from `frontend/`, `npm ci`, `CI=true npm run build`, `npm test -- --watch=false`, or `npm start`. `CI=true` avoids Angular LMDB cache SIGABRT in this macOS sandbox.
 - Start/stop local MySQL: `~/.local/share/nexalink/start-mysql.sh` / `~/.local/share/nexalink/stop-mysql.sh`. Load DB variables: `set -a; . "$HOME/.config/nexalink/db.env"; set +a`.
 - Local service checks: `curl -i http://127.0.0.1:8080/`; `curl http://127.0.0.1:8080/api/v1/system/ping`; `lsof -nP -iTCP:8080 -sTCP:LISTEN`.
 
 ## 3. Status
-- Phase: P0 Foundation. T-010 part 2b implementation is done; database-backed verification is pending because this sandbox lacks MySQL protocol access.
-- Last completed: T-010 part 2a (user list/detail/create/update, activation, role assignment); DB-backed package: 63 tests, 0 failures/errors. T-010 part 2b implementation is complete; DB-backed verification is pending because sandbox MySQL connection failed (`Wrong or unknown protocol`). Prior role half (1a-i, 1a-ii, 1b-1, 1b-2, 1b-3), owner verified builds. Commits: `e94a42c`, `8745cc7`/`bcf7f9e`, `45f0e84`, `237af66`, `51b41e4`.
+- Phase: P0 Foundation. T-010 part 2b is complete and owner-verified.
+- Last completed: T-010 part 2b (unlock and temporary password reset; lockout clearing, session termination, and Owner-row locking); owner DB-backed `./mvnw package` passed: [PASTE TEST COUNT] tests, 0 failures, 0 errors. Implementation commit: `624a32c`. Prior role half (1a-i, 1a-ii, 1b-1, 1b-2, 1b-3), owner verified builds. Commits: `e94a42c`, `8745cc7`/`bcf7f9e`, `45f0e84`, `237af66`, `51b41e4`.
 - Next 3 tasks:
-  1. Finish T-010 part 2b verification when sandbox MySQL protocol access works.
-  2. T-010 part 2c: align audit endpoints to DOC-11 (`/audit-logs`, `/login-history`, `userId`, `entityType`, `q` filters).
-  3. T-009c deferred fixes (section 10), then T-011; T-011 remains blocked until deferred fixes a, c, e, j are done. T-010b (recovery-code reset, E-20) remains later.
+  1. T-010 part 2c: align audit endpoints to DOC-11 (`/audit-logs`, `/login-history` with `userId`, `entityType`, `q` filters).
+  2. T-009c deferred fixes (section 10) in small sessions, order: a, c, e, j first (they block T-011), then d, g, i, f, h, k, b.
+  3. T-011 user/role UI, blocked until a, c, e, j are done. T-010b (recovery-code reset, E-20) stays later.
 - T-011 must not start before deferred fixes a, c, e, j are done. T-010b (recovery-code reset, E-20) stays later.
 
 ## 4. Completed tasks
@@ -35,10 +36,10 @@
 - T-010 1b-2: versioned recent-auth permission assignment, escalation/scope, protected Owner, dependency/self-edit/unknown-permission checks and audit; DB-backed tests passed (`237af66`).
 - T-010 1b-3: top-level `Permission(code, scope)`, references/tests updated, DOC-12 exact six-role/271-mapping matrix test; E-21 resolved `connection.package_change`; owner DB-backed package passed with 61 tests, 0 failures (`51b41e4`).
 - T-010 part 2a: added paginated user list/detail, create with one-time `SecureRandom` temporary password, versioned profile update, activation/deactivation, role assignment with escalation checks and role-version bump; DB-backed package passed (63 tests, 0 failures/errors).
+- T-010 part 2b: unlock and temporary password reset clear lockout fields; reset ends existing sessions; active Owner rows are locked before deactivation or role changes; API and concurrent deactivation coverage added. Owner DB-backed `./mvnw package` passed: [PASTE TEST COUNT] tests, 0 failures, 0 errors (`624a32c`).
 
 ## 5. In-progress checkpoint
-T-010 part 2b implementation is committed as `624a32c`; this task remains in progress pending database-backed verification. Done: unlock and temporary password reset clear all D-042 lockout fields; reset ends existing sessions; active Owner rows are locked with `SELECT ... FOR UPDATE` before deactivation or role changes; API and concurrent deactivation coverage added; recent-auth declarations match DOC-11. Remaining: run database-backed package and resolve any failures. Uncommitted files: none. Current problem: `mysql` CLI is unavailable; prior MySQL admin ping failed with `Wrong or unknown protocol`. Maven wrapper and pinned Java are present, but DB-backed package verification remains unavailable in this sandbox. In this session neither Maven nor MySQL was run, per the sandbox rule. Exact next action: run `cd backend && set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` when DB protocol access is available; after verification, continue T-010 part 2c in a new session.
-Verification update (2026-12-08): DOC-18 section 2 and the T-010 row were reviewed. Working tree is clean; the implementation remains committed as `624a32c`. `mysql` is unavailable and prior MySQL admin ping failed with `Wrong or unknown protocol`, so Maven/MySQL were not run under the sandbox rule. No source changes in this session. Remaining: rerun DB-backed package verification when MySQL protocol access works. Exact next action: `cd backend && set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package`.
+No task in progress.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied; DB variables are external and no `.zshrc` modification was needed for database configuration.
