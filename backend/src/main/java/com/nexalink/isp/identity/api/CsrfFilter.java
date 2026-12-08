@@ -32,7 +32,7 @@ public class CsrfFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        String path = request.getRequestURI();
+        String path = IdentityRequestPath.from(request);
         if (!path.startsWith("/api/v1/")) {
             return true;
         }

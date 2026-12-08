@@ -25,7 +25,7 @@ public class SessionAuthenticationFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        String path = request.getRequestURI();
+        String path = IdentityRequestPath.from(request);
         return !path.startsWith("/api/v1/") || path.equals("/api/v1/auth/login")
                 || path.equals("/api/v1/auth/csrf") || path.equals("/api/v1/system/ping");
     }
@@ -34,10 +34,11 @@ public class SessionAuthenticationFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         try {
-            boolean touch = !"/api/v1/auth/session".equals(request.getRequestURI());
+            String path = IdentityRequestPath.from(request);
+            boolean touch = !"/api/v1/auth/session".equals(path);
             AuthService.Profile profile = auth.authenticate(AuthController.cookie(request), touch);
             request.setAttribute(CURRENT_PROFILE, profile);
-            if (profile.mustChangePassword() && !allowedDuringForcedChange(request.getRequestURI())) {
+            if (profile.mustChangePassword() && !allowedDuringForcedChange(path)) {
                 response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                 response.setContentType("application/json");
                 response.getWriter().write("{\"errorCode\":\"AUTH_PASSWORD_CHANGE_REQUIRED\"}");

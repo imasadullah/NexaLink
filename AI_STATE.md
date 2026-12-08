@@ -17,12 +17,12 @@
 - Local service checks: `curl -i http://127.0.0.1:8080/`; `curl http://127.0.0.1:8080/api/v1/system/ping`; `lsof -nP -iTCP:8080 -sTCP:LISTEN`.
 
 ## 3. Status
-- Status: Failed owner build fix applied (RoleQueryControllerTest session ordering); awaiting owner build.
-- Last completed: T-009c deferred fix c (successful login ends all active sessions across accounts and records superseded history). Build not run in sandbox; awaiting owner build. Prior role half (1a-i, 1a-ii, 1b-1, 1b-2, 1b-3), owner verified builds. Commits: `e94a42c`, `8745cc7`/`bcf7f9e`, `45f0e84`, `237af66`, `51b41e4`.
+- Status: T-009c deferred fix e implemented; awaiting owner DB-backed build.
+- Last completed: T-009c deferred fix e: CSRF and session filters use normalized paths, with raw HTTP path-variant tests. Maven/MySQL were not run in sandbox; awaiting owner build. Prior role half (1a-i, 1a-ii, 1b-1, 1b-2, 1b-3), owner verified builds. Commits: `e94a42c`, `8745cc7`/`bcf7f9e`, `45f0e84`, `237af66`, `51b41e4`.
 - Next 3 tasks:
-  1. T-009c deferred fix e: normalize paths in CSRF/session filters with real-HTTP tests.
-  2. T-009c deferred fix j: frontend error interceptor, auth guard and session manager fixes.
-  3. T-009c deferred fix b: reveal inactive-account status only after a correct password.
+  1. T-009c deferred fix j: frontend error interceptor, auth guard and session manager fixes.
+  2. T-009c deferred fix b: reveal inactive-account status only after a correct password.
+  3. T-009c deferred fix d: login input hardening for overlong usernames/passwords and missing fields.
 - T-011 must not start before deferred fixes a, c, e, j are done. T-010b (recovery-code reset, E-20) stays later.
 
 ## 4. Completed tasks
@@ -40,14 +40,15 @@
 - T-010 part 2c: changed audit query paths and filters to DOC-11; added audit `userId`, `entityType`, `q` and login-history `userId` query coverage. Files: `audit/AuditQueryController.java`, `audit/AuditQueryControllerTest.java`. Verify with the DB-backed package command below; build is awaiting owner.
 - T-009c deferred fix a: wrong passwords in change-password and reauthentication now count toward lockout; threshold lock ends active sessions. Files: `identity/application/AuthService.java`, `identity/AuthServiceTest.java`. Build not run in sandbox; awaiting owner build.
 - T-009c deferred fix c: successful login supersedes all active sessions across accounts, with per-session login history. Files: `identity/application/AuthService.java`, `identity/AuthServiceTest.java`. Build not run in sandbox; awaiting owner build.
+- T-009c deferred fix e: canonicalize request paths in CSRF/session filters (duplicate separators, dot segments including `%2e`, matrix parameters, trailing slash); added raw HTTP tests. Files: `identity/api/IdentityRequestPath.java`, `identity/api/CsrfFilter.java`, `identity/api/SessionAuthenticationFilter.java`, `system/api/FrontendSecurityIntegrationTest.java`. Build not run in sandbox; awaiting owner build.
 
 ## 5. In-progress checkpoint
-Task: T-009c deferred fix c — complete; successful login enforces the single active laptop session rule.
-- Done so far: successful login serializes through a shared account-row lock, records SUPERSEDED history for and terminates every active session (including another account's); focused DB test covers cross-account termination.
-- Remaining: Await owner DB-backed package result (build not run in sandbox).
-- Uncommitted files: `AI_STATE.md`, `backend/src/main/java/com/nexalink/isp/identity/application/AuthService.java`, `backend/src/test/java/com/nexalink/isp/identity/AuthServiceTest.java`.
-- Current problem: none.
-- Exact next action: Owner runs `cd backend && set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package`; continue deferred fix e in a new task session.
+Task: T-009c deferred fix e — implementation complete; normalize paths consistently in CSRF/session filters.
+- Done so far: added shared canonical path handling; filters use it for API detection, public exemptions, session idle-touch behavior and forced-password-change allowlist. Added raw HTTP coverage for `//api`, repeated separators, dot segments, matrix params, trailing slash and `%2e`.
+- Remaining: Owner DB-backed package build.
+- Uncommitted files: `AI_STATE.md`, `backend/src/main/java/com/nexalink/isp/identity/api/IdentityRequestPath.java`, `backend/src/main/java/com/nexalink/isp/identity/api/CsrfFilter.java`, `backend/src/main/java/com/nexalink/isp/identity/api/SessionAuthenticationFilter.java`, `backend/src/test/java/com/nexalink/isp/system/api/FrontendSecurityIntegrationTest.java`.
+- Current problem: Maven/MySQL unavailable in sandbox; tests not run.
+- Exact next action: Owner runs `cd backend && set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package`.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied; DB variables are external and no `.zshrc` modification was needed for database configuration.
@@ -58,6 +59,7 @@ Task: T-009c deferred fix c — complete; successful login enforces the single a
 - T-010 1a-ii uses shared bounded paging/sort whitelist; role count means all `user_role` assignments. DELETE role is required by task but absent from DOC-11 §4.1; protected by `role.manage`, without recent-auth because DOC-11 specifies it only for POST/PUT.
 - T-010 2b uses the existing recent-auth declarations specified by DOC-11 for sensitive user operations; reset-password also ends all target sessions and clears lockout counters for a safe credential reset.
 - T-010 2c: DOC-11 names `q` but does not define searched columns; it searches audit username, action, entity type, entity ID, and summary.
+- Deferred fix e has no DOC-18 section 4 task row; followed the explicit AI_STATE task and nearest T-005 read list.
 - T-009 bundle warning budget is 700 kB from measured 619.62 kB; old static files/running backend caused a stale-build false alarm. For static/CSP changes, use `./mvnw clean` and a private browser window.
 
 ## 7. Open questions
@@ -70,7 +72,7 @@ Task: T-009c deferred fix c — complete; successful login enforces the single a
 
 ## 9. Key file map
 - `AI_PROJECT_BRIEF.md`; `docs/development-task-backlog.md`; `docs/decision-log-errata-and-risk-register.md` (project rules, task source, decisions).
-- `backend/src/main/java/com/nexalink/isp/identity/` (identity/auth); `identity/application/PermissionCache.java`, `Permission.java`, user/role query and command controllers, `UserAdministrationService.java`, `RoleAdministrationService.java` (T-010 users/roles).
+- `backend/src/main/java/com/nexalink/isp/identity/` (identity/auth); `identity/api/IdentityRequestPath.java` (CSRF/session path normalization); `identity/application/PermissionCache.java`, `Permission.java`, user/role query and command controllers, `UserAdministrationService.java`, `RoleAdministrationService.java` (T-010 users/roles).
 - `backend/src/main/java/com/nexalink/isp/security/` (authorization/current user); `backend/src/main/java/com/nexalink/isp/audit/` (audit); `backend/src/main/java/com/nexalink/isp/identity/bootstrap/` (bootstrap).
 - `backend/src/main/resources/db/migration/` (Flyway); `backend/src/main/resources/static/` (Angular production output); `backend/src/main/resources/application.yml` (static serving).
 - Key tests: `identity/api/RoleQueryControllerTest.java`, `identity/application/PermissionCacheTest.java`, `security/EndpointDeclarationWebScanTest.java`, `BootstrapCommandApplicationTest.java`, `system/api/FrontendSecurityIntegrationTest.java` under `backend/src/test/java/com/nexalink/isp/`.

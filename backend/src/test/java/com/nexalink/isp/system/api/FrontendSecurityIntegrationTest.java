@@ -11,6 +11,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -38,5 +40,37 @@ class FrontendSecurityIntegrationTest {
         assertFalse(index.matches("(?is).*\\son[a-z]+\\s*=.*"), "index must not contain inline event handlers");
         assertFalse(index.matches("(?is).*https?://.*"), "index must not reference external HTTP resources");
         assertFalse(CSP.matches("(?is).*script-src[^;]*'unsafe-(inline|eval)'.*"), "script-src must remain strict");
+    }
+
+    @Test
+    void sessionFilterRecognizesCanonicalPathVariantsOverHttp() throws Exception {
+        for (String path : new String[]{
+                "//api/v1/auth/session",
+                "/api//v1/auth/session",
+                "/api/v1/./auth/session",
+                "/api/v1/auth/session;x=1",
+                "/api/v1/auth/session/",
+                "/api/v1/auth/%2e/session"
+        }) {
+            String response = rawHttp("GET", path);
+            assertTrue(response.startsWith("HTTP/1.1 401"), path + " should be session protected: " + response);
+            assertTrue(response.contains("AUTH_SESSION_EXPIRED"), path + " should reach session authentication");
+        }
+    }
+
+    @Test
+    void csrfFilterRecognizesCanonicalApiPathOverHttp() throws Exception {
+        String response = rawHttp("POST", "/api//v1/auth/logout");
+        assertTrue(response.startsWith("HTTP/1.1 403"), response);
+        assertTrue(response.contains("CSRF_INVALID"), response);
+    }
+
+    private String rawHttp(String method, String path) throws Exception {
+        try (Socket socket = new Socket("127.0.0.1", port)) {
+            socket.getOutputStream().write((method + " " + path + " HTTP/1.1\r\n"
+                    + "Host: localhost\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
+                    .getBytes(StandardCharsets.US_ASCII));
+            return new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        }
     }
 }
