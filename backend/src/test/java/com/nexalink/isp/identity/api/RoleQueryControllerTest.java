@@ -2,6 +2,7 @@ package com.nexalink.isp.identity.api;
 
 import com.nexalink.isp.identity.PasswordHasher;
 import com.nexalink.isp.identity.application.AuthService;
+import com.nexalink.isp.identity.application.UserAdministrationService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,6 +25,10 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -39,6 +44,7 @@ class RoleQueryControllerTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired RoleQueryController roles;
     @Autowired AuthService auth;
+    @Autowired UserAdministrationService userAdministration;
     @Autowired PasswordHasher passwords;
     @Autowired MockMvc mvc;
     @Autowired RequestMappingHandlerMapping mappings;
@@ -430,6 +436,78 @@ class RoleQueryControllerTest {
         mvc.perform(post("/api/v1/users/{id}/activate",publicId).header("Host","localhost")
                         .cookie(owner.sessionCookie(),owner.csrfCookie()).header("X-CSRF-Token",owner.csrf()))
                 .andExpect(status().isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.status").value("ACTIVE"));
+    }
+
+    @Test
+    void ownerCanUnlockAndResetPasswordAndBothClearLockoutState() throws Exception {
+        Session owner=ownerSession();
+        int activeOwners=jdbc.queryForObject("SELECT COUNT(DISTINCT u.id) FROM app_user u JOIN user_role ur ON ur.user_id=u.id JOIN role r ON r.id=ur.role_id WHERE u.status='ACTIVE' AND r.name='ISP Owner'",Integer.class);
+        if (activeOwners==1) {
+            mvc.perform(post("/api/v1/users/{id}/deactivate",jdbc.queryForObject("SELECT public_id FROM app_user WHERE username_normalized=?",String.class,username))
+                            .header("Host","localhost").cookie(owner.sessionCookie(),owner.csrfCookie()).header("X-CSRF-Token",owner.csrf()))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.fieldErrors[0].code").value("LAST_OWNER_PROTECTED"));
+        }
+        String targetName="reset"+UUID.randomUUID().toString().replace("-", "").substring(0,8);
+        extraUsernames.add(targetName);
+        var created=mvc.perform(post("/api/v1/users").header("Host","localhost")
+                        .cookie(owner.sessionCookie(),owner.csrfCookie()).header("X-CSRF-Token",owner.csrf())
+                        .contentType("application/json").content("{\"username\":\""+targetName+"\",\"fullName\":\"Reset User\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse();
+        String publicId=com.jayway.jsonpath.JsonPath.read(created.getContentAsString(),"$.user.publicId");
+        long userId=jdbc.queryForObject("SELECT id FROM app_user WHERE public_id=?",Long.class,publicId);
+        jdbc.update("UPDATE app_user SET failed_attempts=5,locked_until=?,consecutive_lockouts=3 WHERE id=?",
+                Timestamp.from(Instant.now().plusSeconds(600)),userId);
+        mvc.perform(post("/api/v1/users/{id}/unlock",publicId).header("Host","localhost")
+                        .cookie(owner.sessionCookie(),owner.csrfCookie()).header("X-CSRF-Token",owner.csrf()))
+                .andExpect(status().isOk());
+        assertLockoutCleared(userId);
+        jdbc.update("UPDATE app_user SET failed_attempts=4,locked_until=?,consecutive_lockouts=2 WHERE id=?",
+                Timestamp.from(Instant.now().plusSeconds(600)),userId);
+        var reset=mvc.perform(post("/api/v1/users/{id}/reset-password",publicId).header("Host","localhost")
+                        .cookie(owner.sessionCookie(),owner.csrfCookie()).header("X-CSRF-Token",owner.csrf()))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        String temporaryPassword=com.jayway.jsonpath.JsonPath.read(reset.getContentAsString(),"$.temporaryPassword");
+        assertTrue(temporaryPassword.length()>=16);
+        assertTrue(passwords.matches(temporaryPassword,jdbc.queryForObject("SELECT password_hash FROM app_user WHERE id=?",String.class,userId)));
+        assertTrue(jdbc.queryForObject("SELECT must_change_password FROM app_user WHERE id=?",Boolean.class,userId));
+        assertLockoutCleared(userId);
+    }
+
+    @Test
+    void concurrentDeactivationCannotRemoveEveryActiveOwner() throws Exception {
+        ownerSession();
+        String secondName="owner"+UUID.randomUUID().toString().replace("-", "").substring(0,8);
+        extraUsernames.add(secondName);
+        Timestamp now=Timestamp.from(Instant.now());
+        String secondPublicId=UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO app_user (public_id,username,username_normalized,full_name,password_hash,status,must_change_password,password_changed_at,created_at,updated_at) VALUES (?,?,?,?,?,'ACTIVE',FALSE,?,?,?)",
+                secondPublicId,secondName,secondName,"Synthetic second owner",passwords.hash("Safe synthetic pass 29"),now,now,now);
+        long secondId=jdbc.queryForObject("SELECT id FROM app_user WHERE public_id=?",Long.class,secondPublicId);
+        long ownerRole=jdbc.queryForObject("SELECT id FROM role WHERE name='ISP Owner'",Long.class);
+        jdbc.update("INSERT INTO user_role (user_id,role_id,assigned_at) VALUES (?,?,?)",secondId,ownerRole,now);
+        String firstPublicId=jdbc.queryForObject("SELECT public_id FROM app_user WHERE username_normalized=?",String.class,username);
+        int before=jdbc.queryForObject("SELECT COUNT(DISTINCT u.id) FROM app_user u JOIN user_role ur ON ur.user_id=u.id JOIN role r ON r.id=ur.role_id WHERE u.status='ACTIVE' AND r.name='ISP Owner'",Integer.class);
+        CountDownLatch start=new CountDownLatch(1);
+        try (ExecutorService pool=Executors.newFixedThreadPool(2)) {
+            Future<?> first=pool.submit(()->{ await(start); userAdministration.setActive(firstPublicId,firstPublicId,false); });
+            Future<?> second=pool.submit(()->{ await(start); userAdministration.setActive(firstPublicId,secondPublicId,false); });
+            start.countDown();
+            try { first.get(); } catch (java.util.concurrent.ExecutionException ignored) { }
+            try { second.get(); } catch (java.util.concurrent.ExecutionException ignored) { }
+        }
+        int after=jdbc.queryForObject("SELECT COUNT(DISTINCT u.id) FROM app_user u JOIN user_role ur ON ur.user_id=u.id JOIN role r ON r.id=ur.role_id WHERE u.status='ACTIVE' AND r.name='ISP Owner'",Integer.class);
+        assertTrue(after>=1);
+        if (before==2) assertEquals(1,after,"exactly one concurrent deactivation must be rejected");
+    }
+
+    private void assertLockoutCleared(long userId) {
+        assertEquals(0,jdbc.queryForObject("SELECT failed_attempts FROM app_user WHERE id=?",Integer.class,userId));
+        assertNull(jdbc.queryForObject("SELECT locked_until FROM app_user WHERE id=?",Timestamp.class,userId));
+        assertEquals(0,jdbc.queryForObject("SELECT consecutive_lockouts FROM app_user WHERE id=?",Integer.class,userId));
+    }
+    private static void await(CountDownLatch latch) {
+        try { latch.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IllegalStateException(e); }
     }
 
     private void createUser() {

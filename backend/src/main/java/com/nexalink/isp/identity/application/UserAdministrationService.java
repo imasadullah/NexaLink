@@ -73,12 +73,14 @@ public class UserAdministrationService {
 
     @Transactional
     public void setActive(String actorPublicId, String publicId, boolean active) {
+        List<Long> activeOwners = active ? List.of() : lockActiveOwners();
         Map<String,Object> target = lockUser(publicId);
         long id = ((Number)target.get("id")).longValue();
         Actor actor = actor(actorPublicId);
         String next = active ? "ACTIVE" : "INACTIVE";
         if (next.equals(target.get("status"))) return;
-        if (!active) protectLastOwner(id);
+        if (!active && activeOwners.size() <= 1 && activeOwners.contains(id))
+            throw validation("user","LAST_OWNER_PROTECTED","At least one active Owner must remain.");
         Timestamp now = Timestamp.from(clock.instant());
         jdbc.update("UPDATE app_user SET status=?,updated_at=?,updated_by=?,version=version+1 WHERE id=?", next, now, actor.id(), id);
         if (!active) jdbc.update("UPDATE user_session SET ended_at=?,end_reason='DEACTIVATED' WHERE user_id=? AND ended_at IS NULL", now, id);
@@ -89,6 +91,7 @@ public class UserAdministrationService {
     @Transactional
     public void assignRoles(String actorPublicId, AuthService.Profile actorProfile, String publicId, List<String> roleIds) {
         if (roleIds == null) throw validation("roleIds", "REQUIRED", "Role IDs are required.");
+        List<Long> activeOwners = lockActiveOwners();
         Map<String,Object> target = lockUser(publicId);
         long targetId = ((Number)target.get("id")).longValue();
         Actor actor = actor(actorPublicId);
@@ -103,7 +106,9 @@ public class UserAdministrationService {
         }
         boolean currentlyOwner=jdbc.queryForObject("SELECT COUNT(*) FROM user_role ur JOIN role r ON r.id=ur.role_id WHERE ur.user_id=? AND r.name='ISP Owner'",Integer.class,targetId)>0;
         boolean remainsOwner=roles.stream().anyMatch(role->"ISP Owner".equals(role.get("name")));
-        if (currentlyOwner && !remainsOwner && "ACTIVE".equals(target.get("status"))) protectLastOwner(targetId);
+        if (currentlyOwner && !remainsOwner && "ACTIVE".equals(target.get("status"))
+                && activeOwners.size() <= 1 && activeOwners.contains(targetId))
+            throw validation("user","LAST_OWNER_PROTECTED","At least one active Owner must remain.");
         boolean owner = actorProfile.roles().contains("ISP Owner");
         Map<String,String> requestedPermissions = new HashMap<>();
         for (Map<String,Object> role : roles) jdbc.query("SELECT p.code,rp.data_scope FROM role_permission rp JOIN permission p ON p.id=rp.permission_id WHERE rp.role_id=?",
@@ -129,6 +134,33 @@ public class UserAdministrationService {
                 "Updated user role assignments", "SUCCESS");
     }
 
+    @Transactional
+    public ResetPassword resetPassword(String actorPublicId, String publicId) {
+        Map<String,Object> target = lockUser(publicId);
+        long userId = ((Number) target.get("id")).longValue();
+        Actor actor = actor(actorPublicId);
+        String temporaryPassword = temporaryPassword(((String) target.get("username")).toLowerCase(Locale.ROOT));
+        Timestamp now = Timestamp.from(clock.instant());
+        jdbc.update("UPDATE app_user SET password_hash=?,must_change_password=TRUE,password_changed_at=?,failed_attempts=0,locked_until=NULL,consecutive_lockouts=0,updated_at=?,updated_by=?,version=version+1 WHERE id=?",
+                passwords.hash(temporaryPassword), now, now, actor.id(), userId);
+        jdbc.update("UPDATE user_session SET ended_at=?,end_reason='PASSWORD_RESET' WHERE user_id=? AND ended_at IS NULL", now, userId);
+        audit.record(actor.id(), actor.username(), "USER_PASSWORD_RESET", "APP_USER", publicId,
+                "Reset user password", "SUCCESS");
+        return new ResetPassword(publicId, temporaryPassword);
+    }
+
+    @Transactional
+    public void unlock(String actorPublicId, String publicId) {
+        Map<String,Object> target = lockUser(publicId);
+        long userId = ((Number) target.get("id")).longValue();
+        Actor actor = actor(actorPublicId);
+        Timestamp now = Timestamp.from(clock.instant());
+        jdbc.update("UPDATE app_user SET failed_attempts=0,locked_until=NULL,consecutive_lockouts=0,updated_at=?,updated_by=?,version=version+1 WHERE id=?",
+                now, actor.id(), userId);
+        audit.record(actor.id(), actor.username(), "USER_UNLOCKED", "APP_USER", publicId,
+                "Unlocked user account", "SUCCESS");
+    }
+
     private String temporaryPassword(String username) {
         for (;;) {
             StringBuilder value = new StringBuilder(24);
@@ -143,11 +175,9 @@ public class UserAdministrationService {
         if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
         return rows.getFirst();
     }
-    private void protectLastOwner(long targetId) {
-        Integer owners=jdbc.queryForObject("SELECT COUNT(DISTINCT u.id) FROM app_user u JOIN user_role ur ON ur.user_id=u.id JOIN role r ON r.id=ur.role_id WHERE u.status='ACTIVE' AND r.name='ISP Owner'",Integer.class);
-        Integer targetIsOwner=jdbc.queryForObject("SELECT COUNT(*) FROM user_role ur JOIN role r ON r.id=ur.role_id WHERE ur.user_id=? AND r.name='ISP Owner'",Integer.class,targetId);
-        if (owners!=null && owners<=1 && targetIsOwner!=null && targetIsOwner>0)
-            throw validation("user","LAST_OWNER_PROTECTED","At least one active Owner must remain.");
+    private List<Long> lockActiveOwners() {
+        return jdbc.query("SELECT u.id FROM app_user u JOIN user_role ur ON ur.user_id=u.id JOIN role r ON r.id=ur.role_id WHERE u.status='ACTIVE' AND r.name='ISP Owner' ORDER BY u.id FOR UPDATE",
+                (rs, row) -> rs.getLong(1));
     }
     private Actor actor(String publicId) {
         List<Actor> rows = jdbc.query("SELECT id,username FROM app_user WHERE public_id=?", (rs,n)->new Actor(rs.getLong(1),rs.getString(2)), publicId);
@@ -169,4 +199,5 @@ public class UserAdministrationService {
     private record Actor(long id,String username) {}
     public record Created(String publicId,String temporaryPassword) {}
     public record Updated(String publicId,int version) {}
+    public record ResetPassword(String publicId,String temporaryPassword) {}
 }

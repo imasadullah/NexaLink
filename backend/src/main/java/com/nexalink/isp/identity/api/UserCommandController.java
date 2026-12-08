@@ -38,6 +38,15 @@ public class UserCommandController {
     public UserQueryController.UserSummary deactivate(@PathVariable String publicId,HttpServletRequest request) {
         administration.setActive(actor(request),publicId,false);return queries.get(publicId);
     }
+    @PostMapping("/{publicId}/unlock") @RequiresPermission("user.manage") @RequiresRecentAuth
+    public UserQueryController.UserSummary unlock(@PathVariable String publicId,HttpServletRequest request) {
+        administration.unlock(actor(request),publicId);return queries.get(publicId);
+    }
+    @PostMapping("/{publicId}/reset-password") @RequiresPermission("user.manage") @RequiresRecentAuth
+    public ResetPasswordResponse resetPassword(@PathVariable String publicId,HttpServletRequest request) {
+        var reset=administration.resetPassword(actor(request),publicId);
+        return new ResetPasswordResponse(queries.get(publicId),reset.temporaryPassword());
+    }
     @PutMapping("/{publicId}/roles") @RequiresPermission("user.manage") @RequiresRecentAuth
     public UserQueryController.UserSummary assignRoles(@PathVariable String publicId,@RequestBody RoleAssignmentRequest body,HttpServletRequest request) {
         AuthService.Profile profile=(AuthService.Profile)request.getAttribute(SessionAuthenticationFilter.CURRENT_PROFILE);
@@ -47,6 +56,7 @@ public class UserCommandController {
     private static String actor(HttpServletRequest request) {
         AuthService.Profile profile=(AuthService.Profile)request.getAttribute(SessionAuthenticationFilter.CURRENT_PROFILE);return profile.id();
     }
+    public record ResetPasswordResponse(UserQueryController.UserSummary user,String temporaryPassword) {}
     public record CreateUserRequest(String username,String fullName,String phone,String email) {}
     public record UpdateUserRequest(String username,String fullName,String phone,String email,Integer version) {}
     public record RoleAssignmentRequest(List<String> roleIds) {}

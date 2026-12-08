@@ -16,12 +16,12 @@
 - Local service checks: `curl -i http://127.0.0.1:8080/`; `curl http://127.0.0.1:8080/api/v1/system/ping`; `lsof -nP -iTCP:8080 -sTCP:LISTEN`.
 
 ## 3. Status
-- Phase: P0 Foundation. No task in progress.
-- Last completed: T-010 part 2a (user list/detail/create/update, activation, role assignment); DB-backed package: 63 tests, 0 failures/errors. Prior role half (1a-i, 1a-ii, 1b-1, 1b-2, 1b-3), owner verified builds. Commits: `e94a42c`, `8745cc7`/`bcf7f9e`, `45f0e84`, `237af66`, `51b41e4`.
+- Phase: P0 Foundation. T-010 part 2b implementation is done; database-backed verification is pending.
+- Last completed: T-010 part 2a (user list/detail/create/update, activation, role assignment); DB-backed package: 63 tests, 0 failures/errors. T-010 part 2b implementation is complete; DB-backed verification is pending because sandbox MySQL connection failed (`Wrong or unknown protocol`). Prior role half (1a-i, 1a-ii, 1b-1, 1b-2, 1b-3), owner verified builds. Commits: `e94a42c`, `8745cc7`/`bcf7f9e`, `45f0e84`, `237af66`, `51b41e4`.
 - Next 3 tasks:
-  1. T-010 part 2b: reset-password/unlock; clear lockout counters (D-042); serialize last-Owner protection with `SELECT ... FOR UPDATE` and add concurrency coverage; confirm recent-auth declarations.
+  1. Finish T-010 part 2b verification when sandbox MySQL protocol access works.
   2. T-010 part 2c: align audit endpoints to DOC-11 (`/audit-logs`, `/login-history`, `userId`, `entityType`, `q` filters).
-  3. T-009c deferred fixes (section 10), then T-011; T-011 remains blocked until deferred fixes a, c, e, j are done.
+  3. T-009c deferred fixes (section 10), then T-011; T-011 remains blocked until deferred fixes a, c, e, j are done. T-010b (recovery-code reset, E-20) remains later.
 - T-011 must not start before deferred fixes a, c, e, j are done. T-010b (recovery-code reset, E-20) stays later.
 
 ## 4. Completed tasks
@@ -37,7 +37,7 @@
 - T-010 part 2a: added paginated user list/detail, create with one-time `SecureRandom` temporary password, versioned profile update, activation/deactivation, role assignment with escalation checks and role-version bump; DB-backed package passed (63 tests, 0 failures/errors).
 
 ## 5. In-progress checkpoint
-No task in progress. T-010 part 2a is complete: user query/create/update, activate/deactivate, role assignment, permission declarations, temporary-password handling, audit writes, and API coverage. Remaining T-010 work is parts 2b and 2c. Exact next action: begin T-010 part 2b in a new task session.
+T-010 part 2b is in progress. Done: unlock and temporary password reset clear all D-042 lockout fields; reset ends existing sessions; active Owner rows are locked with `SELECT ... FOR UPDATE` before deactivation or role changes; API and concurrent deactivation coverage added; recent-auth declarations match DOC-11. Remaining: run database-backed package and resolve any failures. Uncommitted files: `AI_STATE.md`, `backend/src/main/java/com/nexalink/isp/identity/application/UserAdministrationService.java`, `backend/src/main/java/com/nexalink/isp/identity/api/UserCommandController.java`, `backend/src/test/java/com/nexalink/isp/identity/api/RoleQueryControllerTest.java`. Current problem: MySQL admin ping failed with `Wrong or unknown protocol`, so Maven was not run. Exact next action: run `cd backend && set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` when DB protocol access is available; after verification, continue T-010 part 2c in a new session.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied; DB variables are external and no `.zshrc` modification was needed for database configuration.
@@ -46,6 +46,7 @@ No task in progress. T-010 part 2a is complete: user query/create/update, activa
 - T-007 reused the existing audit schema. T-008 seeds DOC-09 sequences/default settings; E-16 assigns payment/charge, attachment and complaint reference seeds to T-013/T-020/T-041.
 - T-008 E-17 startup test checks command-mode application startup without running provisioning.
 - T-010 1a-ii uses shared bounded paging/sort whitelist; role count means all `user_role` assignments. DELETE role is required by task but absent from DOC-11 §4.1; protected by `role.manage`, without recent-auth because DOC-11 specifies it only for POST/PUT.
+- T-010 2b uses the existing recent-auth declarations specified by DOC-11 for sensitive user operations; reset-password also ends all target sessions and clears lockout counters for a safe credential reset.
 - T-009 bundle warning budget is 700 kB from measured 619.62 kB; old static files/running backend caused a stale-build false alarm. For static/CSP changes, use `./mvnw clean` and a private browser window.
 
 ## 7. Open questions
