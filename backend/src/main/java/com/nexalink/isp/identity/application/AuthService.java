@@ -51,6 +51,9 @@ public class AuthService {
     public LoginResult login(String username, String password, String userAgent) {
         Instant now = clock.instant();
         String normalized = username == null ? "" : username.trim().toLowerCase(Locale.ROOT);
+        // Serialize login attempts across accounts so concurrent successes cannot both
+        // leave an active session on the shared laptop.
+        jdbc.query("SELECT id FROM app_user ORDER BY id LIMIT 1 FOR UPDATE", (rs, row) -> rs.getLong(1));
         List<Map<String, Object>> rows = jdbc.queryForList("""
                 SELECT id, public_id, username, full_name, password_hash, status, must_change_password,
                        failed_attempts, locked_until, consecutive_lockouts, employee_id, role_version
@@ -92,13 +95,20 @@ public class AuthService {
             throw AuthException.invalidCredentials();
         }
 
-        List<Long> supersededIds = jdbc.query("SELECT id FROM user_session WHERE user_id = ? AND ended_at IS NULL",
-                (rs, row) -> rs.getLong(1), userId);
-        for (Long supersededId : supersededIds) {
-            recordLogin(normalized, userId, "SUPERSEDED", "SUPERSEDED", supersededId, now);
+        List<Map<String, Object>> supersededSessions = jdbc.queryForList("""
+                SELECT s.id, u.id AS user_id, u.username
+                FROM user_session s JOIN app_user u ON u.id = s.user_id
+                WHERE s.ended_at IS NULL
+                """);
+        for (Map<String, Object> superseded : supersededSessions) {
+            recordLogin((String) superseded.get("username"),
+                    ((Number) superseded.get("user_id")).longValue(), "SUPERSEDED", "SUPERSEDED",
+                    ((Number) superseded.get("id")).longValue(), now);
         }
-        jdbc.update("UPDATE user_session SET ended_at = ?, end_reason = 'SUPERSEDED' WHERE user_id = ? AND ended_at IS NULL",
-                java.sql.Timestamp.from(now), userId);
+        // The incoming cookie is covered by this laptop-wide active-session termination,
+        // including when it belongs to a different account.
+        jdbc.update("UPDATE user_session SET ended_at = ?, end_reason = 'SUPERSEDED' WHERE ended_at IS NULL",
+                java.sql.Timestamp.from(now));
         byte[] tokenBytes = new byte[32];
         random.nextBytes(tokenBytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(tokenBytes);

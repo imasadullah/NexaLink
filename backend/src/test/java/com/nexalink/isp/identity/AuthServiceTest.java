@@ -41,6 +41,7 @@ class AuthServiceTest {
     @Autowired SessionAuthenticationFilter sessionFilter;
 
     private String username;
+    private String otherUsername;
     private String unknownUsername;
     private final Map<String, String> originalSettings = new HashMap<>();
     private final Set<String> capturedSettings = new HashSet<>();
@@ -57,6 +58,12 @@ class AuthServiceTest {
         if (unknownUsername != null) {
             jdbc.update("DELETE FROM audit_log WHERE username = ?", unknownUsername);
             jdbc.update("DELETE FROM login_history WHERE username_attempted = ?", unknownUsername);
+        }
+        if (otherUsername != null) {
+            jdbc.update("DELETE FROM audit_log WHERE username=?", otherUsername);
+            jdbc.update("DELETE FROM login_history WHERE username_attempted=?", otherUsername);
+            jdbc.update("DELETE s FROM user_session s JOIN app_user u ON u.id=s.user_id WHERE u.username_normalized=?", otherUsername);
+            jdbc.update("DELETE FROM app_user WHERE username_normalized=?", otherUsername);
         }
         restoreSystemSettings();
     }
@@ -237,6 +244,24 @@ class AuthServiceTest {
     }
 
     @Test
+    void successfulLoginSupersedesEveryActiveLaptopSession() {
+        createUser();
+        AuthService.LoginResult first = auth.login(username, "Safe synthetic pass 29", "test-agent");
+        otherUsername = "auth-other-" + UUID.randomUUID().toString().substring(0, 12);
+        createOtherUserWithActiveSession();
+
+        AuthService.LoginResult second = auth.login(username, "Safe synthetic pass 29", "test-agent");
+
+        assertEquals("SUPERSEDED", jdbc.queryForObject("SELECT end_reason FROM user_session WHERE id=?",
+                String.class, first.profile().sessionId()));
+        assertEquals("SUPERSEDED", jdbc.queryForObject("SELECT end_reason FROM user_session WHERE user_id=" +
+                "(SELECT id FROM app_user WHERE username_normalized=?)", String.class, otherUsername));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM login_history WHERE username_attempted=? " +
+                "AND result='SUPERSEDED'", Integer.class, otherUsername));
+        assertDoesNotThrow(() -> auth.authenticate(second.token(), false));
+    }
+
+    @Test
     void expiredSessionIsEndedAndRecordedAsTimeout() {
         createUser();
         AuthService.LoginResult login = auth.login(username, "Safe synthetic pass 29", "test-agent");
@@ -333,6 +358,24 @@ class AuthServiceTest {
                 VALUES (?, ?, ?, ?, ?, 'ACTIVE', FALSE, ?, ?, ?)
                 """, UUID.randomUUID().toString(), username, username, "Synthetic Test User",
                 passwords.hash("Safe synthetic pass 29"), now, now, now);
+    }
+
+    private void createOtherUserWithActiveSession() {
+        var now = java.sql.Timestamp.from(Instant.now());
+        jdbc.update("""
+                INSERT INTO app_user (public_id, username, username_normalized, full_name, password_hash, status,
+                    must_change_password, password_changed_at, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, 'ACTIVE', FALSE, ?, ?, ?)
+                """, UUID.randomUUID().toString(), otherUsername, otherUsername, "Synthetic Other User",
+                passwords.hash("Safe synthetic pass 29"), now, now, now);
+        long otherUserId = jdbc.queryForObject("SELECT id FROM app_user WHERE username_normalized=?", Long.class,
+                otherUsername);
+        jdbc.update("""
+                INSERT INTO user_session (token_hash, user_id, created_at, last_activity_at, idle_expires_at,
+                    absolute_expires_at) VALUES (?, ?, ?, ?, ?, ?)
+                """, "b".repeat(64), otherUserId, now, now,
+                java.sql.Timestamp.from(now.toInstant().plusSeconds(600)),
+                java.sql.Timestamp.from(now.toInstant().plusSeconds(43200)));
     }
 
     private void setSystemSetting(String key, String value) {
