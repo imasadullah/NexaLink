@@ -43,11 +43,11 @@
 - T-009c deferred fix e: canonicalize request paths in CSRF/session filters (duplicate separators, dot segments including `%2e`, matrix parameters, trailing slash); added raw HTTP tests. Files: `identity/api/IdentityRequestPath.java`, `identity/api/CsrfFilter.java`, `identity/api/SessionAuthenticationFilter.java`, `system/api/FrontendSecurityIntegrationTest.java`. Build not run in sandbox; awaiting owner build.
 
 ## 5. In-progress checkpoint
-Task: T-009c deferred fix e — implementation complete; normalize paths consistently in CSRF/session filters.
-- Done so far: added shared canonical path handling; filters use it for API detection, public exemptions, session idle-touch behavior and forced-password-change allowlist. Added raw HTTP coverage for `//api`, repeated separators, dot segments, matrix params, trailing slash and `%2e`.
-- Remaining: Owner DB-backed package build.
-- Uncommitted files: `AI_STATE.md`, `backend/src/main/java/com/nexalink/isp/identity/api/IdentityRequestPath.java`, `backend/src/main/java/com/nexalink/isp/identity/api/CsrfFilter.java`, `backend/src/main/java/com/nexalink/isp/identity/api/SessionAuthenticationFilter.java`, `backend/src/test/java/com/nexalink/isp/system/api/FrontendSecurityIntegrationTest.java`.
-- Current problem: Maven/MySQL unavailable in sandbox; tests not run.
+No implementation task in progress. T-009c deferred fix e is committed as `cf975ef`; only owner DB-backed package verification remains.
+- Done: shared canonical path handling in CSRF/session filters; raw HTTP path-variant coverage.
+- Remaining: owner DB-backed package verification; deferred fix j remains the next task and was not started.
+- Uncommitted files: none.
+- Current problem: Maven/MySQL are unavailable in this sandbox; tests were not run.
 - Exact next action: Owner runs `cd backend && set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package`.
 
 ## 6. Deviations
