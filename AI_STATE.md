@@ -17,12 +17,12 @@
 - Local service checks: `curl -i http://127.0.0.1:8080/`; `curl http://127.0.0.1:8080/api/v1/system/ping`; `lsof -nP -iTCP:8080 -sTCP:LISTEN`.
 
 ## 3. Status
-- Status: T-009c deferred fix e implemented; awaiting owner DB-backed build.
-- Last completed: T-009c deferred fix e: CSRF and session filters use normalized paths, with raw HTTP path-variant tests. Maven/MySQL were not run in sandbox; awaiting owner build. Prior role half (1a-i, 1a-ii, 1b-1, 1b-2, 1b-3), owner verified builds. Commits: `e94a42c`, `8745cc7`/`bcf7f9e`, `45f0e84`, `237af66`, `51b41e4`.
+- Status: T-009c deferred fix j implemented; awaiting owner DB-backed build.
+- Last completed: T-009c deferred fix j: frontend session handling and CSRF refresh; Angular build passed, owner DB-backed package pending. Previous fix e normalizes CSRF/session filter paths and has raw HTTP path-variant tests. Prior role half (1a-i, 1a-ii, 1b-1, 1b-2, 1b-3), owner verified builds. Commits: `e94a42c`, `8745cc7`/`bcf7f9e`, `45f0e84`, `237af66`, `51b41e4`.
 - Next 3 tasks:
-  1. T-009c deferred fix j: frontend error interceptor, auth guard and session manager fixes.
-  2. T-009c deferred fix b: reveal inactive-account status only after a correct password.
-  3. T-009c deferred fix d: login input hardening for overlong usernames/passwords and missing fields.
+  1. T-009c deferred fix b: reveal inactive-account status only after a correct password.
+  2. T-009c deferred fix d: login input hardening for overlong usernames/passwords and missing fields.
+  3. T-009c deferred fix f: frontend/auth permission and cookie test coverage.
 - T-011 must not start before deferred fixes a, c, e, j are done. T-010b (recovery-code reset, E-20) stays later.
 
 ## 4. Completed tasks
@@ -41,13 +41,14 @@
 - T-009c deferred fix a: wrong passwords in change-password and reauthentication now count toward lockout; threshold lock ends active sessions. Files: `identity/application/AuthService.java`, `identity/AuthServiceTest.java`. Build not run in sandbox; awaiting owner build.
 - T-009c deferred fix c: successful login supersedes all active sessions across accounts, with per-session login history. Files: `identity/application/AuthService.java`, `identity/AuthServiceTest.java`. Build not run in sandbox; awaiting owner build.
 - T-009c deferred fix e: canonicalize request paths in CSRF/session filters (duplicate separators, dot segments including `%2e`, matrix parameters, trailing slash); added raw HTTP tests. Files: `identity/api/IdentityRequestPath.java`, `identity/api/CsrfFilter.java`, `identity/api/SessionAuthenticationFilter.java`, `system/api/FrontendSecurityIntegrationTest.java`. Build not run in sandbox; awaiting owner build.
+- T-009c deferred fix j: logout only on session-ending 401 codes; resolve guard dependencies before awaiting; use server absolute seconds and a 1-second countdown; share concurrent CSRF refreshes. Frontend build passed; Maven/MySQL package not run, awaiting owner build. Files: `AuthController.java`, frontend `auth.guard.ts`, `csrf.interceptor.ts`, `error.interceptor.ts`, `session-manager.service.ts`, generated static assets.
 
 ## 5. In-progress checkpoint
-No implementation task in progress. T-009c deferred fix e is committed as `cf975ef`; only owner DB-backed package verification remains.
-- Done: shared canonical path handling in CSRF/session filters; raw HTTP path-variant coverage.
-- Remaining: owner DB-backed package verification; deferred fix j remains the next task and was not started.
-- Uncommitted files: none.
-- Current problem: Maven/MySQL are unavailable in this sandbox; tests were not run.
+No implementation task in progress. T-009c deferred fix j implementation is complete; owner DB-backed package verification remains.
+- Done: session-ending 401 filtering, guard injection timing, absolute-seconds session response, one-second countdown, single-flight CSRF refresh. Frontend production build passed.
+- Remaining: owner runs DB-backed package; deferred fix b is next and was not started.
+- Uncommitted files: see `git status` (source, generated frontend static assets and this state file).
+- Current problem: Maven/MySQL are unavailable in this sandbox; backend package was not run.
 - Exact next action: Owner runs `cd backend && set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package`.
 
 ## 6. Deviations

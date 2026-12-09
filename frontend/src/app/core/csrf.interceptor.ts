@@ -1,14 +1,21 @@
 import { HttpErrorResponse, HttpEvent, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
-import { Observable, catchError, of, switchMap, throwError } from 'rxjs';
+import { Observable, catchError, finalize, of, shareReplay, switchMap, throwError } from 'rxjs';
 import { HttpClient } from '@angular/common/http';
 
 let csrfToken: string | null = null;
 const safeMethods = new Set(['GET', 'HEAD', 'OPTIONS']);
 const csrfPath = '/api/v1/auth/csrf';
+let refreshInFlight: Observable<{ csrfToken: string }> | null = null;
 
 function refreshToken(http: HttpClient): Observable<{ csrfToken: string }> {
-  return http.get<{ csrfToken: string }>(csrfPath, { withCredentials: true });
+  if (!refreshInFlight) {
+    refreshInFlight = http.get<{ csrfToken: string }>(csrfPath, { withCredentials: true }).pipe(
+      finalize(() => { refreshInFlight = null; }),
+      shareReplay({ bufferSize: 1, refCount: false })
+    );
+  }
+  return refreshInFlight;
 }
 
 export const csrfInterceptor: HttpInterceptorFn = (request, next) => {

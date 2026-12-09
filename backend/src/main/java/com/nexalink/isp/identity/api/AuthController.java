@@ -63,6 +63,7 @@ public class AuthController {
     public SessionResponse session(HttpServletRequest request) {
         AuthService.Profile profile = auth.authenticate(cookie(request), false);
         return new SessionResponse(Math.max(0, Duration.between(clock.instant(), profile.idleExpiresAt()).toSeconds()),
+                Math.max(0, Duration.between(clock.instant(), profile.absoluteExpiresAt()).toSeconds()),
                 profile.idleExpiresAt(), profile.absoluteExpiresAt());
     }
 
@@ -107,6 +108,7 @@ public class AuthController {
     public record ChangePasswordRequest(String currentPassword, String newPassword) {}
     public record ReauthenticationRequest(String password) {}
     public record ReauthenticationResponse(java.time.Instant validUntil) {}
-    public record SessionResponse(long idleSecondsRemaining, java.time.Instant idleExpiresAt,
+    public record SessionResponse(long idleSecondsRemaining, long absoluteSecondsRemaining,
+                                  java.time.Instant idleExpiresAt,
                                   java.time.Instant absoluteExpiresAt) {}
 }
