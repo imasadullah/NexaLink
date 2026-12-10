@@ -5,6 +5,7 @@ import com.nexalink.isp.identity.application.AuthService;
 import com.nexalink.isp.identity.application.PermissionCache;
 import com.nexalink.isp.audit.AuditService;
 import com.nexalink.isp.common.api.ApiValidationException;
+import com.nexalink.isp.common.api.RequestSecurityFilter;
 import com.nexalink.isp.identity.api.SessionAuthenticationFilter;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
@@ -16,6 +17,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.time.Instant;
 import java.time.Clock;
@@ -99,6 +102,23 @@ class AuthServiceTest {
                     status.setRollbackOnly();
                 });
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE username=?", Integer.class, marker));
+    }
+
+    @Test
+    void auditUsesTheCurrentRequestCorrelationId() {
+        createUser();
+        String correlationId = UUID.randomUUID().toString();
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setAttribute(RequestSecurityFilter.CORRELATION_ID_ATTRIBUTE, correlationId);
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+        try {
+            auth.login(username, "Safe synthetic pass 29", "test-agent");
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
+
+        assertEquals(correlationId, jdbc.queryForObject("SELECT correlation_id FROM audit_log " +
+                "WHERE username=? AND action='LOGIN_SUCCESS'", String.class, username));
     }
 
     @Test
