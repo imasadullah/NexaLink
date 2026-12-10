@@ -17,7 +17,7 @@
 - Local service checks: `curl -i http://127.0.0.1:8080/`; `curl http://127.0.0.1:8080/api/v1/system/ping`; `lsof -nP -iTCP:8080 -sTCP:LISTEN`.
 
 ## 3. Status
-- Status: fix applied, awaiting owner build.
+- Status: T-009c deferred fix f complete; awaiting owner build.
 - Last completed: T-009c deferred fix f: exact @PublicEndpoint allowlist and HTTP session-cookie flag coverage added; existing tests cover DB permission codes, denied-user 403, and role_version permission-cache reload. Maven/MySQL package not run in sandbox. Fix d is committed (`f7ed05a`); fix j frontend session handling and CSRF refresh had Angular build passed, owner DB-backed package pending. Prior role half (1a-i, 1a-ii, 1b-1, 1b-2, 1b-3), owner verified builds. Commits: `e94a42c`, `8745cc7`/`bcf7f9e`, `45f0e84`, `237af66`, `51b41e4`.
 - Next 3 tasks:
   1. T-009c deferred fix g: security headers and shared standard error writer for filter-generated errors.
@@ -47,10 +47,10 @@
 - T-009c deferred fix f: pinned the @PublicEndpoint allowlist and verified login session cookie flags over MockMvc; existing DB permission catalogue, denied-user, and role_version cache tests cover the remaining items. Files: `identity/api/RoleQueryControllerTest.java`, `AI_STATE.md`. Build not run; awaiting owner DB-backed package.
 
 ## 5. In-progress checkpoint
-T-009c deferred fix f implemented; owner DB-backed package remains.
+No code task in progress; T-009c deferred fix f is complete. Awaiting owner build.
 - Done: tests assert the only public endpoints are POST login, GET csrf, and GET ping; login HTTP response sets a Strict, HttpOnly, root-path session cookie. Existing tests assert seeded permission codes, a permissionless-user 403, and cache reload when role_version changes.
 - Remaining: owner runs the DB-backed package; next task is deferred fix g.
-- Uncommitted files: `backend/src/test/java/com/nexalink/isp/identity/api/RoleQueryControllerTest.java`, `AI_STATE.md`.
+- Uncommitted files: `AI_STATE.md` (handoff update only; fix f test changes are already committed at HEAD).
 - Current problem: Maven/MySQL cannot run in this sandbox; backend package was not run.
 - Exact next action: Owner runs `cd backend && set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package`.
 
