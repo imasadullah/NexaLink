@@ -49,6 +49,18 @@ public class AuthService {
 
     @Transactional(noRollbackFor = AuthException.class)
     public LoginResult login(String username, String password, String userAgent) {
+        if (username == null || username.isBlank()) {
+            throw validation("username", "REQUIRED", "Username is required.");
+        }
+        if (username.trim().length() > 32) {
+            throw validation("username", "INVALID_VALUE", "Username must be no longer than 32 characters.");
+        }
+        if (password == null || password.isEmpty()) {
+            throw validation("password", "REQUIRED", "Password is required.");
+        }
+        if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw validation("password", "INVALID_VALUE", "Password must be no longer than 72 UTF-8 bytes.");
+        }
         Instant now = clock.instant();
         String normalized = username == null ? "" : username.trim().toLowerCase(Locale.ROOT);
         // Serialize login attempts across accounts so concurrent successes cannot both

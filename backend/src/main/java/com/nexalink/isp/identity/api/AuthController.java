@@ -33,7 +33,9 @@ public class AuthController {
     @PublicEndpoint
     public AuthService.Profile login(@RequestBody LoginRequest body, HttpServletRequest request,
                                      HttpServletResponse response) {
-        if (body == null || body.username() == null || body.password() == null) throw new IllegalArgumentException("username and password are required");
+        if (body == null) throw required("username and password are required");
+        if (body.username() == null || body.username().isBlank()) throw required("username is required");
+        if (body.password() == null || body.password().isEmpty()) throw required("password is required");
         AuthService.LoginResult result = auth.login(body.username(), body.password(), request.getHeader("User-Agent"));
         Cookie cookie = new Cookie(SESSION_COOKIE, result.token());
         cookie.setPath("/");

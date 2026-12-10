@@ -102,6 +102,25 @@ class AuthServiceTest {
     }
 
     @Test
+    void loginRejectsMissingAndOversizedInputsBeforeWritingHistoryOrAudit() {
+        String oversizedUsername = "x".repeat(33);
+        ApiValidationException usernameError = assertThrows(ApiValidationException.class,
+                () -> auth.login(oversizedUsername, "synthetic password", null));
+        assertEquals("INVALID_VALUE", usernameError.fieldErrors().getFirst().code());
+
+        ApiValidationException passwordError = assertThrows(ApiValidationException.class,
+                () -> auth.login("synthetic-user", "é".repeat(37), null));
+        assertEquals("INVALID_VALUE", passwordError.fieldErrors().getFirst().code());
+        assertThrows(ApiValidationException.class, () -> auth.login(null, "synthetic password", null));
+        assertThrows(ApiValidationException.class, () -> auth.login("synthetic-user", null, null));
+
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM login_history WHERE username_attempted=?",
+                Integer.class, oversizedUsername));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE username=?",
+                Integer.class, oversizedUsername));
+    }
+
+    @Test
     void failedLoginsAreRecordedAndLockAccountAfterFiveAttempts() {
         createUser();
         for (int attempt = 1; attempt <= 4; attempt++) {
