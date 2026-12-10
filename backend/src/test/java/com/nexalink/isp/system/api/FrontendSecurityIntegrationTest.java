@@ -55,6 +55,7 @@ class FrontendSecurityIntegrationTest {
             String response = rawHttp("GET", path);
             assertTrue(response.startsWith("HTTP/1.1 401"), path + " should be session protected: " + response);
             assertTrue(response.contains("AUTH_SESSION_EXPIRED"), path + " should reach session authentication");
+            assertStandardFilterError(response);
         }
     }
 
@@ -63,6 +64,19 @@ class FrontendSecurityIntegrationTest {
         String response = rawHttp("POST", "/api//v1/auth/logout");
         assertTrue(response.startsWith("HTTP/1.1 403"), response);
         assertTrue(response.contains("CSRF_INVALID"), response);
+        assertStandardFilterError(response);
+    }
+
+    private void assertStandardFilterError(String response) {
+        assertTrue(response.contains("X-Correlation-Id:"), response);
+        assertTrue(response.contains("Cache-Control: no-store"), response);
+        assertTrue(response.contains("X-Content-Type-Options: nosniff"), response);
+        assertTrue(response.contains("X-Frame-Options: DENY"), response);
+        assertTrue(response.contains("Referrer-Policy: no-referrer"), response);
+        assertTrue(response.contains("Content-Security-Policy: " + CSP), response);
+        assertTrue(response.contains("\"type\":\"https://isp.local/errors/"), response);
+        assertTrue(response.contains("\"fieldErrors\":[]"), response);
+        assertTrue(response.contains("\"timestamp\":"), response);
     }
 
     private String rawHttp(String method, String path) throws Exception {

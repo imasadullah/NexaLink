@@ -1,5 +1,6 @@
 package com.nexalink.isp.identity.api;
 
+import com.nexalink.isp.common.api.ApiErrorWriter;
 import com.nexalink.isp.identity.application.AuthException;
 import com.nexalink.isp.identity.application.AuthService;
 import jakarta.servlet.FilterChain;
@@ -20,8 +21,12 @@ import java.io.IOException;
 public class SessionAuthenticationFilter extends OncePerRequestFilter {
     public static final String CURRENT_PROFILE = SessionAuthenticationFilter.class.getName() + ".profile";
     private final AuthService auth;
+    private final ApiErrorWriter errorWriter;
 
-    public SessionAuthenticationFilter(AuthService auth) { this.auth = auth; }
+    public SessionAuthenticationFilter(AuthService auth, ApiErrorWriter errorWriter) {
+        this.auth = auth;
+        this.errorWriter = errorWriter;
+    }
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
@@ -39,16 +44,15 @@ public class SessionAuthenticationFilter extends OncePerRequestFilter {
             AuthService.Profile profile = auth.authenticate(AuthController.cookie(request), touch);
             request.setAttribute(CURRENT_PROFILE, profile);
             if (profile.mustChangePassword() && !allowedDuringForcedChange(path)) {
-                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-                response.setContentType("application/json");
-                response.getWriter().write("{\"errorCode\":\"AUTH_PASSWORD_CHANGE_REQUIRED\"}");
+                errorWriter.write(request, response, HttpServletResponse.SC_FORBIDDEN,
+                        "AUTH_PASSWORD_CHANGE_REQUIRED", "Password change required",
+                        "Change your password to continue.");
                 return;
             }
             chain.doFilter(request, response);
         } catch (AuthException exception) {
-            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-            response.setContentType("application/json");
-            response.getWriter().write("{\"errorCode\":\"" + exception.code() + "\"}");
+            errorWriter.write(request, response, HttpServletResponse.SC_UNAUTHORIZED,
+                    exception.code(), "Authentication failed", "The session is invalid or has expired.");
         }
     }
 

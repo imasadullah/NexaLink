@@ -1,6 +1,6 @@
 package com.nexalink.isp.identity.api;
 
-import com.nexalink.isp.common.api.RequestSecurityFilter;
+import com.nexalink.isp.common.api.ApiErrorWriter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
@@ -13,9 +13,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplicat
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.time.Clock;
-import java.time.Instant;
-import java.util.UUID;
 
 @Component
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
@@ -24,10 +21,10 @@ public class CsrfFilter extends OncePerRequestFilter {
     private static final String TOKEN_HEADER = "X-CSRF-Token";
     private static final String[] SAFE_METHODS = {"GET", "HEAD", "OPTIONS"};
 
-    private final Clock clock;
+    private final ApiErrorWriter errorWriter;
 
-    public CsrfFilter(Clock clock) {
-        this.clock = clock;
+    public CsrfFilter(ApiErrorWriter errorWriter) {
+        this.errorWriter = errorWriter;
     }
 
     @Override
@@ -59,21 +56,8 @@ public class CsrfFilter extends OncePerRequestFilter {
         }
         String headerToken = request.getHeader(TOKEN_HEADER);
         if (cookieToken == null || headerToken == null || !constantTimeEquals(cookieToken, headerToken)) {
-            String correlationId = (String) request.getAttribute(RequestSecurityFilter.CORRELATION_ID_ATTRIBUTE);
-            if (correlationId == null) {
-                correlationId = UUID.randomUUID().toString();
-            }
-            response.setHeader(RequestSecurityFilter.CORRELATION_ID_HEADER, correlationId);
-            response.setHeader("Cache-Control", "no-store");
-            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-            response.setContentType("application/json");
-            response.setCharacterEncoding("UTF-8");
-            response.getWriter().write("{\"type\":\"https://isp.local/errors/CSRF_INVALID\","
-                    + "\"title\":\"CSRF validation failed\",\"status\":403,"
-                    + "\"errorCode\":\"CSRF_INVALID\","
-                    + "\"detail\":\"The request could not be verified.\","
-                    + "\"fieldErrors\":[],\"correlationId\":\"" + correlationId + "\","
-                    + "\"timestamp\":\"" + Instant.now(clock) + "\"}");
+            errorWriter.write(request, response, HttpServletResponse.SC_FORBIDDEN, "CSRF_INVALID",
+                    "CSRF validation failed", "The request could not be verified.");
             return;
         }
         chain.doFilter(request, response);

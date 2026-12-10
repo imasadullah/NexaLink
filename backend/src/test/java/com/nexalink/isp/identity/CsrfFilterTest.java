@@ -2,6 +2,8 @@ package com.nexalink.isp.identity;
 
 import com.nexalink.isp.identity.api.CsrfFilter;
 import com.nexalink.isp.identity.api.CsrfController;
+import com.nexalink.isp.common.api.ApiErrorWriter;
+import tools.jackson.databind.json.JsonMapper;
 import jakarta.servlet.FilterChain;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockFilterChain;
@@ -15,8 +17,8 @@ import java.time.ZoneOffset;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class CsrfFilterTest {
-    private final CsrfFilter filter = new CsrfFilter(
-            Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC));
+    private final Clock clock = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC);
+    private final CsrfFilter filter = new CsrfFilter(new ApiErrorWriter(clock, JsonMapper.builder().build()));
 
     @Test
     void rejectsStateChangingApiRequestWithoutDoubleSubmitToken() throws Exception {
