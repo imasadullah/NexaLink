@@ -45,10 +45,10 @@
 - T-009c deferred fix b: inactive usernames receive generic invalid credentials until the password matches; matching passwords receive `AUTH_ACCOUNT_INACTIVE`. Added focused login history and no-session coverage. Files: `identity/application/AuthService.java`, `identity/AuthServiceTest.java`. Build not run in sandbox; awaiting owner build.
 
 ## 5. In-progress checkpoint
-T-009c deferred fix b implementation is complete; owner DB-backed package verification remains.
-- Done: inactive-account login checks the password before revealing inactive status; focused test covers wrong/correct passwords and absence of a session.
+T-009c deferred fix b implementation is committed as `1ce74cc`; owner DB-backed package verification remains.
+- Done: inactive-account login checks the password before revealing inactive status; focused test covers wrong/correct passwords and absence of a session. Worktree clean.
 - Remaining: owner runs DB-backed package; deferred fix d is next and was not started.
-- Uncommitted files: `AI_STATE.md`, `backend/src/main/java/com/nexalink/isp/identity/application/AuthService.java`, `backend/src/test/java/com/nexalink/isp/identity/AuthServiceTest.java`.
+- Uncommitted files: none.
 - Current problem: Maven/MySQL cannot run in this sandbox; backend package was not run.
 - Exact next action: Owner runs `cd backend && set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package`.
 
