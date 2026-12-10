@@ -384,6 +384,46 @@ class RoleQueryControllerTest {
     }
 
     @Test
+    void publicEndpointAllowlistContainsOnlyLoginCsrfAndPing() {
+        Set<String> publicEndpoints = new HashSet<>();
+        mappings.getHandlerMethods().forEach((mapping, handler) -> {
+            if (!handler.hasMethodAnnotation(com.nexalink.isp.security.PublicEndpoint.class)) return;
+            var paths = mapping.getPathPatternsCondition();
+            if (paths == null) return;
+            paths.getPatterns().forEach(path -> mapping.getMethodsCondition().getMethods().forEach(method ->
+                    publicEndpoints.add(method.name() + " " + path.getPatternString())));
+        });
+
+        assertEquals(Set.of(
+                "POST /api/v1/auth/login",
+                "GET /api/v1/auth/csrf",
+                "GET /api/v1/system/ping"), publicEndpoints);
+    }
+
+    @Test
+    void loginSetsStrictHttpOnlySessionCookieOverLoopbackHttp() throws Exception {
+        createUser();
+        MockHttpServletResponse csrfResponse = mvc.perform(get("/api/v1/auth/csrf")
+                        .header("Host", "localhost"))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        String csrf = com.jayway.jsonpath.JsonPath.read(csrfResponse.getContentAsString(), "$.csrfToken");
+        MockHttpServletResponse response = mvc.perform(post("/api/v1/auth/login")
+                        .header("Host", "localhost")
+                        .cookie(csrfResponse.getCookie("XSRF-TOKEN"))
+                        .header("X-CSRF-Token", csrf)
+                        .contentType("application/json")
+                        .content("{\"username\":\"" + username + "\",\"password\":\"Safe synthetic pass 29\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse();
+
+        var cookie = response.getCookie("NEXALINK_SESSION");
+        assertNotNull(cookie);
+        assertTrue(cookie.isHttpOnly());
+        assertFalse(cookie.getSecure());
+        assertEquals("/", cookie.getPath());
+        assertEquals("Strict", cookie.getAttribute("SameSite"));
+    }
+
+    @Test
     void userApiCreatesListsUpdatesAndAssignsRolesWithVersionBump() throws Exception {
         Session owner = ownerSession();
         String targetName = "managed" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);

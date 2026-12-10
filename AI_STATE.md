@@ -17,12 +17,12 @@
 - Local service checks: `curl -i http://127.0.0.1:8080/`; `curl http://127.0.0.1:8080/api/v1/system/ping`; `lsof -nP -iTCP:8080 -sTCP:LISTEN`.
 
 ## 3. Status
-- Status: T-009c deferred fix d implemented; awaiting owner DB-backed build.
-- Last completed: T-009c deferred fix d: login rejects missing/blank fields, overlong usernames, and passwords over 72 UTF-8 bytes before DB/audit writes; focused service test added. Maven/MySQL package not run in sandbox. Previous fix b is committed; fix j frontend session handling and CSRF refresh had Angular build passed, owner DB-backed package pending. Prior role half (1a-i, 1a-ii, 1b-1, 1b-2, 1b-3), owner verified builds. Commits: `e94a42c`, `8745cc7`/`bcf7f9e`, `45f0e84`, `237af66`, `51b41e4`.
+- Status: fix applied, awaiting owner build.
+- Last completed: T-009c deferred fix f: exact @PublicEndpoint allowlist and HTTP session-cookie flag coverage added; existing tests cover DB permission codes, denied-user 403, and role_version permission-cache reload. Maven/MySQL package not run in sandbox. Fix d is committed (`f7ed05a`); fix j frontend session handling and CSRF refresh had Angular build passed, owner DB-backed package pending. Prior role half (1a-i, 1a-ii, 1b-1, 1b-2, 1b-3), owner verified builds. Commits: `e94a42c`, `8745cc7`/`bcf7f9e`, `45f0e84`, `237af66`, `51b41e4`.
 - Next 3 tasks:
-  1. T-009c deferred fix f: frontend/auth permission and cookie test coverage.
-  2. T-009c deferred fix g: security headers and shared standard error writer for filter-generated errors.
-  3. T-009c deferred fix h: audit rows use the request correlation id.
+  1. T-009c deferred fix g: security headers and shared standard error writer for filter-generated errors.
+  2. T-009c deferred fix h: audit rows use the request correlation id.
+  3. T-009c deferred fix i: session idle/absolute/reauth timeouts read settings and clamp idle to absolute.
 - T-011 must not start before deferred fixes a, c, e, j are done. T-010b (recovery-code reset, E-20) stays later.
 
 ## 4. Completed tasks
@@ -44,12 +44,13 @@
 - T-009c deferred fix j: logout only on session-ending 401 codes; resolve guard dependencies before awaiting; use server absolute seconds and a 1-second countdown; share concurrent CSRF refreshes. Frontend build passed; Maven/MySQL package not run, awaiting owner build. Files: `AuthController.java`, frontend `auth.guard.ts`, `csrf.interceptor.ts`, `error.interceptor.ts`, `session-manager.service.ts`, generated static assets.
 - T-009c deferred fix b: inactive usernames receive generic invalid credentials until the password matches; matching passwords receive `AUTH_ACCOUNT_INACTIVE`. Added focused login history and no-session coverage. Files: `identity/application/AuthService.java`, `identity/AuthServiceTest.java`. Build not run in sandbox; awaiting owner build.
 - T-009c deferred fix d: login rejects missing/blank credentials, usernames over 32 characters, and passwords over 72 UTF-8 bytes before database or audit writes. Added focused service regression coverage. Files: `identity/api/AuthController.java`, `identity/application/AuthService.java`, `identity/AuthServiceTest.java`. Maven/MySQL package not run in sandbox; awaiting owner build.
+- T-009c deferred fix f: pinned the @PublicEndpoint allowlist and verified login session cookie flags over MockMvc; existing DB permission catalogue, denied-user, and role_version cache tests cover the remaining items. Files: `identity/api/RoleQueryControllerTest.java`, `AI_STATE.md`. Build not run; awaiting owner DB-backed package.
 
 ## 5. In-progress checkpoint
-T-009c deferred fix d implemented; owner DB-backed package remains.
-- Done: controller returns validation errors for missing/blank login fields; service rejects username length >32 and password length >72 UTF-8 bytes before database writes; regression test covers missing and oversized values and confirms oversized username is not recorded.
-- Remaining: owner runs the DB-backed package; next task is deferred fix f.
-- Uncommitted files: `backend/src/main/java/com/nexalink/isp/identity/api/AuthController.java`, `backend/src/main/java/com/nexalink/isp/identity/application/AuthService.java`, `backend/src/test/java/com/nexalink/isp/identity/AuthServiceTest.java`, `AI_STATE.md`.
+T-009c deferred fix f implemented; owner DB-backed package remains.
+- Done: tests assert the only public endpoints are POST login, GET csrf, and GET ping; login HTTP response sets a Strict, HttpOnly, root-path session cookie. Existing tests assert seeded permission codes, a permissionless-user 403, and cache reload when role_version changes.
+- Remaining: owner runs the DB-backed package; next task is deferred fix g.
+- Uncommitted files: `backend/src/test/java/com/nexalink/isp/identity/api/RoleQueryControllerTest.java`, `AI_STATE.md`.
 - Current problem: Maven/MySQL cannot run in this sandbox; backend package was not run.
 - Exact next action: Owner runs `cd backend && set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package`.
 
@@ -64,6 +65,7 @@ T-009c deferred fix d implemented; owner DB-backed package remains.
 - T-010 2c: DOC-11 names `q` but does not define searched columns; it searches audit username, action, entity type, entity ID, and summary.
 - Deferred fix e has no DOC-18 section 4 task row; followed the explicit AI_STATE task and nearest T-005 read list.
 - Deferred fix b has no DOC-18 section 4 task row; followed the explicit AI_STATE task and nearest T-005 read list. It changes DOC-13 §4.17's early inactive-status response to honor the explicit deferred fix and DOC-06 §6.2's generic credential error goal.
+- Deferred fix f has no DOC-18 section 4 task row; followed the explicit AI_STATE task and nearest T-006 authorization read list. Its existing DB permission, denied-user, and role_version cache tests were retained and supplemented with allowlist and cookie assertions.
 - T-009 bundle warning budget is 700 kB from measured 619.62 kB; old static files/running backend caused a stale-build false alarm. For static/CSP changes, use `./mvnw clean` and a private browser window.
 
 ## 7. Open questions
@@ -88,7 +90,7 @@ b) Inactive-account status is revealed only after a correct password (locked res
 c) Single-session rule: login ends ALL other sessions of any user and the session of an incoming cookie (DOC-06 section 1).
 d) DONE — login input hardening: missing/blank fields return validation errors; usernames over 32 chars and passwords over 72 UTF-8 bytes are rejected before audit/history writes.
 e) CSRF and session filters use raw getRequestURI: normalize paths (//api, /./, ;x=1, trailing slash, %2e) with real-HTTP tests.
-f) Tests: @PublicEndpoint allowlist (login, csrf, ping only); permission codes exist in DB; denied-user 403; role_version cache invalidation; cookie-flags HTTP test.
+f) DONE — tests: @PublicEndpoint allowlist (login, csrf, ping only); permission codes exist in DB; denied-user 403; role_version cache invalidation; cookie-flags HTTP test.
 g) RequestSecurityFilter runs first so filter-generated 401/403 carry CSP, nosniff, no-store and correlation id; one shared standard JSON error writer.
 h) Audit rows use the request correlation id.
 i) Session idle/absolute/reauth timeouts must read session.* settings (needed by T-012); clamp idle to absolute.
