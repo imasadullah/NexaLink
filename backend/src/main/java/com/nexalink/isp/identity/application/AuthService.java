@@ -72,6 +72,10 @@ public class AuthService {
             throw AuthException.locked(lockedUntil);
         }
         if (!"ACTIVE".equals(user.get("status"))) {
+            if (!passwords.matches(password, (String) user.get("password_hash"))) {
+                recordLogin(normalized, userId, "FAILURE", "INVALID_CREDENTIALS", null, now);
+                throw AuthException.invalidCredentials();
+            }
             recordLogin(normalized, userId, "FAILURE", "INACTIVE", null, now);
             throw AuthException.inactive();
         }

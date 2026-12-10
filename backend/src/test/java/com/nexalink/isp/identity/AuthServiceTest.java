@@ -122,6 +122,28 @@ class AuthServiceTest {
     }
 
     @Test
+    void inactiveAccountStatusIsRevealedOnlyAfterCorrectPassword() {
+        createUser();
+        jdbc.update("UPDATE app_user SET status='INACTIVE' WHERE username_normalized=?", username);
+
+        AuthException wrongPassword = assertThrows(AuthException.class,
+                () -> auth.login(username, "wrong synthetic password", null));
+        assertEquals("AUTH_INVALID_CREDENTIALS", wrongPassword.code());
+        assertEquals("INVALID_CREDENTIALS", jdbc.queryForObject(
+                "SELECT reason FROM login_history WHERE username_attempted=? ORDER BY id DESC LIMIT 1",
+                String.class, username));
+
+        AuthException correctPassword = assertThrows(AuthException.class,
+                () -> auth.login(username, "Safe synthetic pass 29", null));
+        assertEquals("AUTH_ACCOUNT_INACTIVE", correctPassword.code());
+        assertEquals("INACTIVE", jdbc.queryForObject(
+                "SELECT reason FROM login_history WHERE username_attempted=? ORDER BY id DESC LIMIT 1",
+                String.class, username));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM user_session WHERE user_id=" +
+                "(SELECT id FROM app_user WHERE username_normalized=?)", Integer.class, username));
+    }
+
+    @Test
     void lockoutEscalatesUsingConfiguredAttemptLimitAndDefaultMinutesThenSuccessResetsCount() {
         createUser();
         setSystemSetting("security.lockout_max_attempts", "3");

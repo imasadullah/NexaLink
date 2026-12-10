@@ -17,12 +17,12 @@
 - Local service checks: `curl -i http://127.0.0.1:8080/`; `curl http://127.0.0.1:8080/api/v1/system/ping`; `lsof -nP -iTCP:8080 -sTCP:LISTEN`.
 
 ## 3. Status
-- Status: T-009c deferred fix j implemented; awaiting owner DB-backed build.
-- Last completed: T-009c deferred fix j: frontend session handling and CSRF refresh; Angular build passed, owner DB-backed package pending. Previous fix e normalizes CSRF/session filter paths and has raw HTTP path-variant tests. Prior role half (1a-i, 1a-ii, 1b-1, 1b-2, 1b-3), owner verified builds. Commits: `e94a42c`, `8745cc7`/`bcf7f9e`, `45f0e84`, `237af66`, `51b41e4`.
+- Status: T-009c deferred fix b implemented; awaiting owner DB-backed build.
+- Last completed: T-009c deferred fix b: inactive-account status is returned only after a correct password; focused service test added. Maven/MySQL package not run in sandbox. Previous fix j frontend session handling and CSRF refresh; Angular build passed, owner DB-backed package pending. Prior role half (1a-i, 1a-ii, 1b-1, 1b-2, 1b-3), owner verified builds. Commits: `e94a42c`, `8745cc7`/`bcf7f9e`, `45f0e84`, `237af66`, `51b41e4`.
 - Next 3 tasks:
-  1. T-009c deferred fix b: reveal inactive-account status only after a correct password.
-  2. T-009c deferred fix d: login input hardening for overlong usernames/passwords and missing fields.
-  3. T-009c deferred fix f: frontend/auth permission and cookie test coverage.
+  1. T-009c deferred fix d: login input hardening for overlong usernames/passwords and missing fields.
+  2. T-009c deferred fix f: frontend/auth permission and cookie test coverage.
+  3. T-009c deferred fix g: security headers and shared standard error writer for filter-generated errors.
 - T-011 must not start before deferred fixes a, c, e, j are done. T-010b (recovery-code reset, E-20) stays later.
 
 ## 4. Completed tasks
@@ -42,13 +42,14 @@
 - T-009c deferred fix c: successful login supersedes all active sessions across accounts, with per-session login history. Files: `identity/application/AuthService.java`, `identity/AuthServiceTest.java`. Build not run in sandbox; awaiting owner build.
 - T-009c deferred fix e: canonicalize request paths in CSRF/session filters (duplicate separators, dot segments including `%2e`, matrix parameters, trailing slash); added raw HTTP tests. Files: `identity/api/IdentityRequestPath.java`, `identity/api/CsrfFilter.java`, `identity/api/SessionAuthenticationFilter.java`, `system/api/FrontendSecurityIntegrationTest.java`. Build not run in sandbox; awaiting owner build.
 - T-009c deferred fix j: logout only on session-ending 401 codes; resolve guard dependencies before awaiting; use server absolute seconds and a 1-second countdown; share concurrent CSRF refreshes. Frontend build passed; Maven/MySQL package not run, awaiting owner build. Files: `AuthController.java`, frontend `auth.guard.ts`, `csrf.interceptor.ts`, `error.interceptor.ts`, `session-manager.service.ts`, generated static assets.
+- T-009c deferred fix b: inactive usernames receive generic invalid credentials until the password matches; matching passwords receive `AUTH_ACCOUNT_INACTIVE`. Added focused login history and no-session coverage. Files: `identity/application/AuthService.java`, `identity/AuthServiceTest.java`. Build not run in sandbox; awaiting owner build.
 
 ## 5. In-progress checkpoint
-No implementation task in progress. T-009c deferred fix j implementation is complete; owner DB-backed package verification remains.
-- Done: session-ending 401 filtering, guard injection timing, absolute-seconds session response, one-second countdown, single-flight CSRF refresh. Frontend production build passed.
-- Remaining: owner runs DB-backed package; deferred fix b is next and was not started.
-- Uncommitted files: see `git status` (source, generated frontend static assets and this state file).
-- Current problem: Maven/MySQL are unavailable in this sandbox; backend package was not run.
+T-009c deferred fix b implementation is complete; owner DB-backed package verification remains.
+- Done: inactive-account login checks the password before revealing inactive status; focused test covers wrong/correct passwords and absence of a session.
+- Remaining: owner runs DB-backed package; deferred fix d is next and was not started.
+- Uncommitted files: `AI_STATE.md`, `backend/src/main/java/com/nexalink/isp/identity/application/AuthService.java`, `backend/src/test/java/com/nexalink/isp/identity/AuthServiceTest.java`.
+- Current problem: Maven/MySQL cannot run in this sandbox; backend package was not run.
 - Exact next action: Owner runs `cd backend && set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package`.
 
 ## 6. Deviations
@@ -61,6 +62,7 @@ No implementation task in progress. T-009c deferred fix j implementation is comp
 - T-010 2b uses the existing recent-auth declarations specified by DOC-11 for sensitive user operations; reset-password also ends all target sessions and clears lockout counters for a safe credential reset.
 - T-010 2c: DOC-11 names `q` but does not define searched columns; it searches audit username, action, entity type, entity ID, and summary.
 - Deferred fix e has no DOC-18 section 4 task row; followed the explicit AI_STATE task and nearest T-005 read list.
+- Deferred fix b has no DOC-18 section 4 task row; followed the explicit AI_STATE task and nearest T-005 read list. It changes DOC-13 §4.17's early inactive-status response to honor the explicit deferred fix and DOC-06 §6.2's generic credential error goal.
 - T-009 bundle warning budget is 700 kB from measured 619.62 kB; old static files/running backend caused a stale-build false alarm. For static/CSP changes, use `./mvnw clean` and a private browser window.
 
 ## 7. Open questions
