@@ -17,12 +17,12 @@
 - Local service checks: `curl -i http://127.0.0.1:8080/`; `curl http://127.0.0.1:8080/api/v1/system/ping`; `lsof -nP -iTCP:8080 -sTCP:LISTEN`.
 
 ## 3. Status
-- Status: T-009c deferred fix h complete; awaiting owner DB-backed package.
-- Last completed: T-009c deferred fix h: audit entries now use the current request correlation ID; non-request writes retain a generated UUID. Added regression coverage; package not run in sandbox.
+- Status: T-009c deferred fix i complete; awaiting owner DB-backed package.
+- Last completed: T-009c deferred fix i: session idle, absolute, and re-authentication timeouts read `session.*` settings with documented defaults/range fallback; idle expiry is clamped to absolute expiry. Added regression coverage; package not run in sandbox.
 - Next 3 tasks:
-  1. T-009c deferred fix i: session idle/absolute/reauth timeouts read settings and clamp idle to absolute.
-  2. T-009c deferred fix k: smaller security follow-ups (see deferred list).
-  3. T-011: user and role management UI and profile.
+  1. T-009c deferred fix k: smaller security follow-ups (see deferred list).
+  2. T-011: user and role management UI and profile.
+  3. T-010b: recovery-code reset (E-20), when sequenced after prerequisite security follow-ups.
 - T-011 must not start before deferred fixes a, c, e, j are done. T-010b (recovery-code reset, E-20) stays later.
 
 ## 4. Completed tasks
@@ -47,12 +47,13 @@
 - T-009c deferred fix f: pinned the @PublicEndpoint allowlist and verified login session cookie flags over MockMvc; existing DB permission catalogue, denied-user, and role_version cache tests cover the remaining items. Files: `identity/api/RoleQueryControllerTest.java`, `AI_STATE.md`. Build not run; awaiting owner DB-backed package.
 - T-009c deferred fix g: ordered `RequestSecurityFilter` first and added `ApiErrorWriter` for standard JSON error bodies from CSRF/session filters; raw HTTP integration coverage checks headers and body fields. Files: `common/api/ApiErrorWriter.java`, `common/api/RequestSecurityFilter.java`, `identity/api/CsrfFilter.java`, `identity/api/SessionAuthenticationFilter.java`, `identity/CsrfFilterTest.java`, `system/api/FrontendSecurityIntegrationTest.java`. Build not run in sandbox; awaiting owner DB-backed package.
 - T-009c deferred fix h: `AuditService` stores the request's `RequestSecurityFilter` correlation ID; non-request writes generate an ID. Added correlation propagation regression coverage in `identity/AuthServiceTest.java`. Maven/MySQL package not run in sandbox; awaiting owner build.
+- T-009c deferred fix i: `AuthService` reads idle, absolute, and re-authentication timeout settings from `system_setting`, applies documented defaults/ranges, and clamps idle expiry at the absolute expiry on login and activity refresh. Added configurable-timeout coverage in `identity/AuthServiceTest.java`. Maven/MySQL package not run in sandbox; awaiting owner build.
 
 ## 5. In-progress checkpoint
-No code task in progress; T-009c deferred fix h is complete. Awaiting owner DB-backed package.
-- Done: audit writes within an HTTP request store its request correlation ID; writes without a request context generate a UUID. Added focused regression coverage.
-- Remaining: owner runs the DB-backed package and reports the result; next implementation task is deferred fix i.
-- Uncommitted files: `AI_STATE.md`, `backend/src/main/java/com/nexalink/isp/audit/AuditService.java`, `backend/src/test/java/com/nexalink/isp/identity/AuthServiceTest.java`.
+No code task in progress; T-009c deferred fix i is complete. Awaiting owner DB-backed package.
+- Done: AuthService reads `session.idle_timeout_minutes`, `session.absolute_timeout_hours`, and `session.reauth_window_minutes`; idle expiry is clamped to the absolute expiry at login and on authenticated activity. Regression coverage added.
+- Remaining: owner runs the DB-backed package and reports the result; next implementation task is deferred fix k.
+- Uncommitted files: `AI_STATE.md`, `backend/src/main/java/com/nexalink/isp/identity/application/AuthService.java`, `backend/src/test/java/com/nexalink/isp/identity/AuthServiceTest.java`.
 - Current problem: Maven/MySQL cannot run in this sandbox; backend package was not run.
 - Exact next action: Owner runs `cd backend && set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package`.
 
@@ -69,6 +70,7 @@ No code task in progress; T-009c deferred fix h is complete. Awaiting owner DB-b
 - Deferred fix b has no DOC-18 section 4 task row; followed the explicit AI_STATE task and nearest T-005 read list. It changes DOC-13 §4.17's early inactive-status response to honor the explicit deferred fix and DOC-06 §6.2's generic credential error goal.
 - Deferred fix f has no DOC-18 section 4 task row; followed the explicit AI_STATE task and nearest T-006 authorization read list. Its existing DB permission, denied-user, and role_version cache tests were retained and supplemented with allowlist and cookie assertions.
 - Deferred fix h has no DOC-18 section 4 task row; followed the explicit AI_STATE task and nearest audit task T-007's DOC-06 §12, DOC-13 §3.4 and DOC-03 §3.23 references.
+- Deferred fix i has no DOC-18 section 4 task row; followed DOC-18 T-005's session/auth read list and consulted DOC-09 §5 for the authoritative setting keys and ranges. Mapped documents are present with filenames that omit the numeric prefixes.
 - T-009 bundle warning budget is 700 kB from measured 619.62 kB; old static files/running backend caused a stale-build false alarm. For static/CSP changes, use `./mvnw clean` and a private browser window.
 
 ## 7. Open questions
@@ -81,7 +83,7 @@ No code task in progress; T-009c deferred fix h is complete. Awaiting owner DB-b
 
 ## 9. Key file map
 - `AI_PROJECT_BRIEF.md`; `docs/development-task-backlog.md`; `docs/decision-log-errata-and-risk-register.md` (project rules, task source, decisions).
-- `backend/src/main/java/com/nexalink/isp/identity/` (identity/auth); `identity/api/IdentityRequestPath.java` (CSRF/session path normalization); `identity/application/PermissionCache.java`, `Permission.java`, user/role query and command controllers, `UserAdministrationService.java`, `RoleAdministrationService.java` (T-010 users/roles).
+- `backend/src/main/java/com/nexalink/isp/identity/` (identity/auth; `AuthService.java` reads session timeout settings); `identity/api/IdentityRequestPath.java` (CSRF/session path normalization); `identity/application/PermissionCache.java`, `Permission.java`, user/role query and command controllers, `UserAdministrationService.java`, `RoleAdministrationService.java` (T-010 users/roles).
 - `backend/src/main/java/com/nexalink/isp/security/` (authorization/current user); `backend/src/main/java/com/nexalink/isp/audit/` (audit); `backend/src/main/java/com/nexalink/isp/identity/bootstrap/` (bootstrap).
 - `backend/src/main/java/com/nexalink/isp/common/api/` (shared API errors, request security headers, host checks).
 - `backend/src/main/resources/db/migration/` (Flyway); `backend/src/main/resources/static/` (Angular production output); `backend/src/main/resources/application.yml` (static serving).
@@ -97,7 +99,7 @@ e) CSRF and session filters use raw getRequestURI: normalize paths (//api, /./, 
 f) DONE — tests: @PublicEndpoint allowlist (login, csrf, ping only); permission codes exist in DB; denied-user 403; role_version cache invalidation; cookie-flags HTTP test.
 g) DONE — RequestSecurityFilter runs first so filter-generated 401/403 carry CSP, nosniff, no-store and correlation id; one shared standard JSON error writer.
 h) DONE — audit rows use the request correlation ID.
-i) Session idle/absolute/reauth timeouts must read session.* settings (needed by T-012); clamp idle to absolute.
+i) DONE — session idle/absolute/reauth timeouts read `session.*` settings; idle expiry is clamped to absolute expiry. Regression coverage added.
 j) Frontend: error.interceptor must log out only for AUTH_SESSION_EXPIRED, AUTH_SUPERSEDED, AUTHENTICATION_REQUIRED (not on a wrong current password); authGuard calls inject() after await (breaks at first route with data.permission); SessionManager needs a 1-second countdown and server-provided absoluteSecondsRemaining; single-flight CSRF refresh.
 k) Smaller: password min/max from settings and 72-byte rule; index.html no-cache; session cookie without Max-Age; public ids instead of sessionId/employeeId in Profile; Permissions-Policy and CORP headers; audit append-only needs a separate DB account (risk for T-038).
 T-009 manual acceptance (TC-AUTH-008 Back after logout, cookie flags, CSRF header, timeout test) was never reported; still open.

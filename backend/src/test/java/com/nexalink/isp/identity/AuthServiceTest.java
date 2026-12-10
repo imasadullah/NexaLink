@@ -94,6 +94,28 @@ class AuthServiceTest {
     }
 
     @Test
+    void sessionTimeoutsUseSettingsAndReauthenticationWindowIsConfigurable() {
+        createUser();
+        setSystemSetting("session.idle_timeout_minutes", "20");
+        setSystemSetting("session.absolute_timeout_hours", "2");
+        setSystemSetting("session.reauth_window_minutes", "3");
+
+        AuthService.LoginResult login = auth.login(username, "Safe synthetic pass 29", "test-agent");
+        Instant now = Instant.now();
+        assertEquals(20 * 60L, login.profile().idleExpiresAt().getEpochSecond() - now.getEpochSecond(), 2);
+        assertEquals(2 * 60 * 60L, login.profile().absoluteExpiresAt().getEpochSecond() - now.getEpochSecond(), 2);
+
+        auth.authenticate(login.token(), true);
+        Instant refreshedIdle = jdbc.queryForObject("SELECT idle_expires_at FROM user_session WHERE id=?",
+                java.sql.Timestamp.class, login.profile().sessionId()).toInstant();
+        assertEquals(20 * 60L, refreshedIdle.getEpochSecond() - Instant.now().getEpochSecond(), 2);
+
+        Instant reauthUntil = auth.reauthenticate(login.token(), "Safe synthetic pass 29");
+        assertEquals(3 * 60L, reauthUntil.getEpochSecond() - Instant.now().getEpochSecond(), 2);
+        assertTrue(auth.authenticate(login.token(), false).recentlyAuthenticated());
+    }
+
+    @Test
     void auditWritesJoinAndRollBackWithTheCallerTransaction() {
         String marker = "audit-rollback-" + UUID.randomUUID().toString().substring(0, 8);
         new org.springframework.transaction.support.TransactionTemplate(transactionManager)

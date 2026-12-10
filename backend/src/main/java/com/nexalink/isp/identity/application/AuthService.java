@@ -23,11 +23,11 @@ import java.util.Map;
 
 @Service
 public class AuthService {
-    private static final Duration REAUTH_WINDOW = Duration.ofMinutes(5);
     private static final int DEFAULT_LOCKOUT_MAX_ATTEMPTS = 5;
     private static final int DEFAULT_LOCKOUT_MINUTES = 15;
-    private static final Duration IDLE_TIMEOUT = Duration.ofMinutes(10);
-    private static final Duration ABSOLUTE_TIMEOUT = Duration.ofHours(12);
+    private static final int DEFAULT_IDLE_TIMEOUT_MINUTES = 10;
+    private static final int DEFAULT_ABSOLUTE_TIMEOUT_HOURS = 12;
+    private static final int DEFAULT_REAUTH_WINDOW_MINUTES = 5;
     private static final String DUMMY_HASH = "$2a$12$Qw9s3YgkQtbNnRYOqV/qOeP4xBje5c.SGrcw5RdNUk7f5QxWkXWQe";
 
     private final JdbcTemplate jdbc;
@@ -129,8 +129,8 @@ public class AuthService {
         random.nextBytes(tokenBytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(tokenBytes);
         String hash = sha256(token);
-        Instant idleExpires = now.plus(IDLE_TIMEOUT);
-        Instant absoluteExpires = now.plus(ABSOLUTE_TIMEOUT);
+        Instant absoluteExpires = now.plus(absoluteTimeout());
+        Instant idleExpires = min(now.plus(idleTimeout()), absoluteExpires);
         jdbc.update("""
                 INSERT INTO user_session (token_hash, user_id, created_at, last_activity_at, idle_expires_at,
                     absolute_expires_at, user_agent) VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -196,7 +196,7 @@ public class AuthService {
             throw AuthException.unauthenticated();
         }
         if (touch) {
-            idle = now.plus(IDLE_TIMEOUT);
+            idle = min(now.plus(idleTimeout()), absolute);
             jdbc.update("UPDATE user_session SET last_activity_at = ?, idle_expires_at = ? WHERE id = ?",
                     java.sql.Timestamp.from(now), java.sql.Timestamp.from(idle), sessionId);
         }
@@ -265,7 +265,7 @@ public class AuthService {
             throw recordPasswordFailure(row, now);
         }
         jdbc.update("UPDATE user_session SET reauth_at=? WHERE id=?", java.sql.Timestamp.from(now), row.get("session_id"));
-        return now.plus(REAUTH_WINDOW);
+        return now.plus(reauthWindow());
     }
 
     private AuthException recordPasswordFailure(Map<String, Object> user, Instant now) {
@@ -306,7 +306,7 @@ public class AuthService {
                         "JOIN permission p ON p.id=rp.permission_id WHERE ur.user_id=? ORDER BY p.code, rp.data_scope",
                 (rs, n) -> new Permission(rs.getString(1), rs.getString(2)), userId));
         Instant reauthAt = instant(user.get("reauth_at"));
-        boolean recentlyAuthenticated = reauthAt != null && !reauthAt.plus(REAUTH_WINDOW).isBefore(clock.instant());
+        boolean recentlyAuthenticated = reauthAt != null && !reauthAt.plus(reauthWindow()).isBefore(clock.instant());
         return new Profile((String) user.get("public_id"), (String) user.get("username"),
                 (String) user.get("full_name"), user.get("employee_id") == null ? null : user.get("employee_id").toString(),
                 roles, permissions, Boolean.TRUE.equals(user.get("must_change_password")), sessionId,
@@ -346,6 +346,25 @@ public class AuthService {
         } catch (NumberFormatException exception) {
             return defaultValue;
         }
+    }
+
+    private Duration idleTimeout() {
+        return Duration.ofMinutes(systemSettingInt("session.idle_timeout_minutes",
+                DEFAULT_IDLE_TIMEOUT_MINUTES, 5, 60));
+    }
+
+    private Duration absoluteTimeout() {
+        return Duration.ofHours(systemSettingInt("session.absolute_timeout_hours",
+                DEFAULT_ABSOLUTE_TIMEOUT_HOURS, 1, 24));
+    }
+
+    private Duration reauthWindow() {
+        return Duration.ofMinutes(systemSettingInt("session.reauth_window_minutes",
+                DEFAULT_REAUTH_WINDOW_MINUTES, 1, 15));
+    }
+
+    private static Instant min(Instant first, Instant second) {
+        return first.isBefore(second) ? first : second;
     }
 
     private static int lockoutDurationMinutes(int baseMinutes, int consecutiveLockouts) {
