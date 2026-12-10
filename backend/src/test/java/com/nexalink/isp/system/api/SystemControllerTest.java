@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import com.nexalink.isp.identity.application.AuthService;
+import com.nexalink.isp.common.api.ApiErrorWriter;
 import com.nexalink.isp.common.api.ApiExceptionHandler;
 import com.nexalink.isp.common.api.RequestSecurityFilter;
 import com.nexalink.isp.common.application.ClockConfiguration;
@@ -16,7 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(SystemController.class)
-@Import({ApiExceptionHandler.class, RequestSecurityFilter.class, ClockConfiguration.class})
+@Import({ApiErrorWriter.class, ApiExceptionHandler.class, RequestSecurityFilter.class, ClockConfiguration.class})
 class SystemControllerTest {
     @MockitoBean
     private AuthService authService;

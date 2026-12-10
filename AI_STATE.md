@@ -17,12 +17,12 @@
 - Local service checks: `curl -i http://127.0.0.1:8080/`; `curl http://127.0.0.1:8080/api/v1/system/ping`; `lsof -nP -iTCP:8080 -sTCP:LISTEN`.
 
 ## 3. Status
-- Status: T-009c deferred fix f complete; awaiting owner build.
-- Last completed: T-009c deferred fix f: exact @PublicEndpoint allowlist and HTTP session-cookie flag coverage added; existing tests cover DB permission codes, denied-user 403, and role_version permission-cache reload. Maven/MySQL package not run in sandbox. Fix d is committed (`f7ed05a`); fix j frontend session handling and CSRF refresh had Angular build passed, owner DB-backed package pending. Prior role half (1a-i, 1a-ii, 1b-1, 1b-2, 1b-3), owner verified builds. Commits: `e94a42c`, `8745cc7`/`bcf7f9e`, `45f0e84`, `237af66`, `51b41e4`.
+- Status: T-009c deferred fix g complete; fix applied for owner build error, awaiting owner build.
+- Last completed: T-009c deferred fix g: security headers and shared standard error writer for filter-generated errors; Maven/MySQL package not run in sandbox. Fix d is committed (`f7ed05a`); fix j frontend session handling and CSRF refresh had Angular build passed, owner DB-backed package pending. Prior role half (1a-i, 1a-ii, 1b-1, 1b-2, 1b-3), owner verified builds. Commits: `e94a42c`, `8745cc7`/`bcf7f9e`, `45f0e84`, `237af66`, `51b41e4`.
 - Next 3 tasks:
-  1. T-009c deferred fix g: security headers and shared standard error writer for filter-generated errors.
-  2. T-009c deferred fix h: audit rows use the request correlation id.
-  3. T-009c deferred fix i: session idle/absolute/reauth timeouts read settings and clamp idle to absolute.
+  1. T-009c deferred fix h: audit rows use the request correlation id.
+  2. T-009c deferred fix i: session idle/absolute/reauth timeouts read settings and clamp idle to absolute.
+  3. T-009c deferred fix k: smaller security follow-ups (see deferred list).
 - T-011 must not start before deferred fixes a, c, e, j are done. T-010b (recovery-code reset, E-20) stays later.
 
 ## 4. Completed tasks
@@ -45,12 +45,13 @@
 - T-009c deferred fix b: inactive usernames receive generic invalid credentials until the password matches; matching passwords receive `AUTH_ACCOUNT_INACTIVE`. Added focused login history and no-session coverage. Files: `identity/application/AuthService.java`, `identity/AuthServiceTest.java`. Build not run in sandbox; awaiting owner build.
 - T-009c deferred fix d: login rejects missing/blank credentials, usernames over 32 characters, and passwords over 72 UTF-8 bytes before database or audit writes. Added focused service regression coverage. Files: `identity/api/AuthController.java`, `identity/application/AuthService.java`, `identity/AuthServiceTest.java`. Maven/MySQL package not run in sandbox; awaiting owner build.
 - T-009c deferred fix f: pinned the @PublicEndpoint allowlist and verified login session cookie flags over MockMvc; existing DB permission catalogue, denied-user, and role_version cache tests cover the remaining items. Files: `identity/api/RoleQueryControllerTest.java`, `AI_STATE.md`. Build not run; awaiting owner DB-backed package.
+- T-009c deferred fix g: ordered `RequestSecurityFilter` first and added `ApiErrorWriter` for standard JSON error bodies from CSRF/session filters; raw HTTP integration coverage checks headers and body fields. Files: `common/api/ApiErrorWriter.java`, `common/api/RequestSecurityFilter.java`, `identity/api/CsrfFilter.java`, `identity/api/SessionAuthenticationFilter.java`, `identity/CsrfFilterTest.java`, `system/api/FrontendSecurityIntegrationTest.java`. Build not run in sandbox; awaiting owner DB-backed package.
 
 ## 5. In-progress checkpoint
-No code task in progress; T-009c deferred fix f is complete. Awaiting owner build.
-- Done: tests assert the only public endpoints are POST login, GET csrf, and GET ping; login HTTP response sets a Strict, HttpOnly, root-path session cookie. Existing tests assert seeded permission codes, a permissionless-user 403, and cache reload when role_version changes.
-- Remaining: owner runs the DB-backed package; next task is deferred fix g.
-- Uncommitted files: `AI_STATE.md` (handoff update only; fix f test changes are already committed at HEAD).
+No code task in progress; T-009c deferred fix g is complete. Awaiting owner build.
+- Done: security filter has highest precedence; CSRF/session filter failures use the shared standard API error writer, including correlation ID and timestamp; CSRF filter test and raw HTTP integration assertions cover the writer and headers.
+- Remaining: owner runs the DB-backed package; next task is deferred fix h.
+- Uncommitted files: `AI_STATE.md`, `backend/src/main/java/com/nexalink/isp/common/api/ApiErrorWriter.java`, `backend/src/main/java/com/nexalink/isp/common/api/RequestSecurityFilter.java`, `backend/src/main/java/com/nexalink/isp/identity/api/CsrfFilter.java`, `backend/src/main/java/com/nexalink/isp/identity/api/SessionAuthenticationFilter.java`, `backend/src/test/java/com/nexalink/isp/identity/CsrfFilterTest.java`, `backend/src/test/java/com/nexalink/isp/system/api/FrontendSecurityIntegrationTest.java`.
 - Current problem: Maven/MySQL cannot run in this sandbox; backend package was not run.
 - Exact next action: Owner runs `cd backend && set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package`.
 
@@ -80,6 +81,7 @@ No code task in progress; T-009c deferred fix f is complete. Awaiting owner buil
 - `AI_PROJECT_BRIEF.md`; `docs/development-task-backlog.md`; `docs/decision-log-errata-and-risk-register.md` (project rules, task source, decisions).
 - `backend/src/main/java/com/nexalink/isp/identity/` (identity/auth); `identity/api/IdentityRequestPath.java` (CSRF/session path normalization); `identity/application/PermissionCache.java`, `Permission.java`, user/role query and command controllers, `UserAdministrationService.java`, `RoleAdministrationService.java` (T-010 users/roles).
 - `backend/src/main/java/com/nexalink/isp/security/` (authorization/current user); `backend/src/main/java/com/nexalink/isp/audit/` (audit); `backend/src/main/java/com/nexalink/isp/identity/bootstrap/` (bootstrap).
+- `backend/src/main/java/com/nexalink/isp/common/api/` (shared API errors, request security headers, host checks).
 - `backend/src/main/resources/db/migration/` (Flyway); `backend/src/main/resources/static/` (Angular production output); `backend/src/main/resources/application.yml` (static serving).
 - Key tests: `identity/api/RoleQueryControllerTest.java`, `identity/application/PermissionCacheTest.java`, `security/EndpointDeclarationWebScanTest.java`, `BootstrapCommandApplicationTest.java`, `system/api/FrontendSecurityIntegrationTest.java` under `backend/src/test/java/com/nexalink/isp/`.
 - `frontend/src/app/core/` auth/permission/session services; `frontend/src/app/features/auth/` auth pages; `frontend/src/app/layout/`, `shared/` shell/components.
@@ -91,7 +93,7 @@ c) Single-session rule: login ends ALL other sessions of any user and the sessio
 d) DONE — login input hardening: missing/blank fields return validation errors; usernames over 32 chars and passwords over 72 UTF-8 bytes are rejected before audit/history writes.
 e) CSRF and session filters use raw getRequestURI: normalize paths (//api, /./, ;x=1, trailing slash, %2e) with real-HTTP tests.
 f) DONE — tests: @PublicEndpoint allowlist (login, csrf, ping only); permission codes exist in DB; denied-user 403; role_version cache invalidation; cookie-flags HTTP test.
-g) RequestSecurityFilter runs first so filter-generated 401/403 carry CSP, nosniff, no-store and correlation id; one shared standard JSON error writer.
+g) DONE — RequestSecurityFilter runs first so filter-generated 401/403 carry CSP, nosniff, no-store and correlation id; one shared standard JSON error writer.
 h) Audit rows use the request correlation id.
 i) Session idle/absolute/reauth timeouts must read session.* settings (needed by T-012); clamp idle to absolute.
 j) Frontend: error.interceptor must log out only for AUTH_SESSION_EXPIRED, AUTH_SUPERSEDED, AUTHENTICATION_REQUIRED (not on a wrong current password); authGuard calls inject() after await (breaks at first route with data.permission); SessionManager needs a 1-second countdown and server-provided absoluteSecondsRemaining; single-flight CSRF refresh.
