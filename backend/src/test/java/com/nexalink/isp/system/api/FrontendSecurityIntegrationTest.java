@@ -33,6 +33,7 @@ class FrontendSecurityIntegrationTest {
         HttpResponse<String> response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
         assertEquals(200, response.statusCode());
         assertEquals(CSP, response.headers().firstValue("Content-Security-Policy").orElse(null));
+        assertEquals("no-cache, no-store, must-revalidate", response.headers().firstValue("Cache-Control").orElse(null));
         String index = response.body();
         assertNotNull(index);
         assertTrue(index.contains("<link") && index.contains("rel=\"stylesheet\""), "styles must use a linked stylesheet");

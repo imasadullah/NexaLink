@@ -28,6 +28,8 @@ public class RequestSecurityFilter extends OncePerRequestFilter {
         response.setHeader(CORRELATION_ID_HEADER, correlationId);
         if (request.getRequestURI().startsWith("/api/")) {
             response.setHeader("Cache-Control", "no-store");
+        } else if (request.getRequestURI().equals("/") || request.getRequestURI().equals("/index.html")) {
+            response.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
         }
         response.setHeader("X-Content-Type-Options", "nosniff");
         response.setHeader("X-Frame-Options", "DENY");
