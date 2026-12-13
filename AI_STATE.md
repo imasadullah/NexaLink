@@ -17,10 +17,10 @@
 - Local service checks: `curl -i http://127.0.0.1:8080/`; `curl http://127.0.0.1:8080/api/v1/system/ping`; `lsof -nP -iTCP:8080 -sTCP:LISTEN`.
 
 ## 3. Status
-- Status: T-009c deferred fix k remaining items; no-cache index sub-step completed, awaiting owner DB-backed package.
-- Last completed sub-step: T-009c deferred fix k index-cache handling; the overall deferred-fix split remains in progress. Maven/MySQL package awaits owner.
+- Status: T-009c deferred fix k remaining items; session-cookie sub-step completed, awaiting owner DB-backed package.
+- Last completed sub-step: T-009c deferred fix k session cookie has no Max-Age. Maven/MySQL package awaits owner.
 - Next 3 tasks:
-  1. T-009c deferred fix k remaining items: session cookie Max-Age, profile identifiers, Permissions-Policy/CORP headers, audit append-only DB account.
+  1. T-009c deferred fix k remaining items: profile identifiers, Permissions-Policy/CORP headers, audit append-only DB account.
   2. T-011: user and role management UI and profile.
   3. T-010b: recovery-code reset (E-20), when sequenced after prerequisite security follow-ups.
 - T-011 must not start before deferred fixes a, c, e, j are done. T-010b (recovery-code reset, E-20) stays later.
@@ -50,14 +50,15 @@
 - T-009c deferred fix i: `AuthService` reads idle, absolute, and re-authentication timeout settings from `system_setting`, applies documented defaults/ranges, and clamps idle expiry at the absolute expiry on login and activity refresh. Added configurable-timeout coverage in `identity/AuthServiceTest.java`. Maven/MySQL package not run in sandbox; awaiting owner build.
 - T-009c deferred fix k, first item only: password changes use DOC-09's configurable `security.password_min_length`; password policy and reauthentication/change-password inputs enforce bcrypt's 72 UTF-8 byte limit. Added unit and DB-backed regression coverage. Package not run in sandbox; awaiting owner build.
 - T-009c deferred fix k, second item: `/` and `/index.html` responses set `Cache-Control: no-cache, no-store, must-revalidate`; added root-response integration assertion. Maven/MySQL not run in sandbox; awaiting owner package. Files: `common/api/RequestSecurityFilter.java`, `system/api/FrontendSecurityIntegrationTest.java`.
+- T-009c deferred fix k, third item: login session cookie omits `Max-Age` (browser-session cookie); existing login-cookie MockMvc test asserts `getMaxAge() == -1`. Maven/MySQL not run in sandbox; awaiting owner package. Files: `identity/api/AuthController.java`, `identity/api/RoleQueryControllerTest.java`.
 
 ## 5. In-progress checkpoint
-Task: T-009c deferred fix k (split; no-cache index sub-step complete).
-- Done so far: password changes honor `security.password_min_length` (DOC-09 range 8–64, fallback 8); password policy/change-password/reauthentication reject passwords over 72 UTF-8 bytes. `/` and `/index.html` set `Cache-Control: no-cache, no-store, must-revalidate`; root response assertion added.
-- Remaining: (1) session cookie without Max-Age, (2) public identifiers in Profile instead of sessionId/employeeId, (3) Permissions-Policy and CORP headers, (4) separate append-only audit DB account (risk for T-038).
-- Uncommitted files: `AI_STATE.md`, `backend/src/main/java/com/nexalink/isp/common/api/RequestSecurityFilter.java`, `backend/src/test/java/com/nexalink/isp/system/api/FrontendSecurityIntegrationTest.java`.
+Task: T-009c deferred fix k (split; session-cookie sub-step complete).
+- Done so far: password policy minimum comes from `security.password_min_length`; inputs enforce bcrypt's 72 UTF-8 byte cap. `/` and `/index.html` use no-cache headers. Login session cookie has no `Max-Age`, with MockMvc assertion.
+- Remaining: (1) public identifiers in Profile instead of sessionId/employeeId, (2) Permissions-Policy and CORP headers, (3) separate append-only audit DB account (risk for T-038).
+- Uncommitted files: `AI_STATE.md`, `backend/src/main/java/com/nexalink/isp/identity/api/AuthController.java`, `backend/src/test/java/com/nexalink/isp/identity/api/RoleQueryControllerTest.java`.
 - Current problem: Maven/MySQL cannot run in this sandbox; package not run. `security.password_max_length` is not defined in DOC-09, so no separate configurable maximum was invented; 72-byte bcrypt cap is enforced.
-- Exact next action: after owner package review, continue with session cookie without Max-Age.
+- Exact next action: continue T-009c deferred fix k by replacing internal/session identifiers in Profile with public identifiers, after this owner package review.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied; DB variables are external and no `.zshrc` modification was needed for database configuration.

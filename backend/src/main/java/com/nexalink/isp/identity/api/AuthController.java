@@ -42,7 +42,6 @@ public class AuthController {
         cookie.setHttpOnly(true);
         cookie.setSecure(request.isSecure());
         cookie.setAttribute("SameSite", "Strict");
-        cookie.setMaxAge((int) Duration.between(clock.instant(), result.profile().absoluteExpiresAt()).toSeconds());
         response.addCookie(cookie);
         return result.profile();
     }

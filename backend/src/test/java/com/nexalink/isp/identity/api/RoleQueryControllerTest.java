@@ -421,6 +421,7 @@ class RoleQueryControllerTest {
         assertFalse(cookie.getSecure());
         assertEquals("/", cookie.getPath());
         assertEquals("Strict", cookie.getAttribute("SameSite"));
+        assertEquals(-1, cookie.getMaxAge(), "Session cookie must not set Max-Age");
     }
 
     @Test
