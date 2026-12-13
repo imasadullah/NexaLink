@@ -33,6 +33,14 @@ class PasswordPolicyTest {
     }
 
     @Test
+    void usesConfiguredMinimumAndRejectsMoreThan72Utf8Bytes() {
+        assertThrows(IllegalArgumentException.class, () -> policy.validate("12345678", "cashier", 12));
+        assertDoesNotThrow(() -> policy.validate("strong synthetic 42", "cashier", 12));
+        assertThrows(IllegalArgumentException.class,
+                () -> policy.validate("é".repeat(37), "cashier", 8));
+    }
+
+    @Test
     void rejectsReuseOfAnyOfLastThreeHashes() {
         assertThrows(IllegalArgumentException.class,
                 () -> policy.validateNotReused("candidate", List.of("old", "candidate", "older"), String::equals));

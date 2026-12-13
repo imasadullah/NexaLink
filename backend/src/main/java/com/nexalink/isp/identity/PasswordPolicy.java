@@ -6,13 +6,21 @@ import java.util.Locale;
 import java.util.function.BiPredicate;
 
 public final class PasswordPolicy {
-    private static final int MINIMUM_LENGTH = 8;
+    private static final int DEFAULT_MINIMUM_LENGTH = 8;
     private static final Collection<String> BLOCKLIST = List.of(
             "password", "password123", "12345678", "qwerty123", "admin123", "letmein123");
 
     public void validate(String password, String username) {
-        if (password == null || password.length() < MINIMUM_LENGTH) {
-            throw new IllegalArgumentException("Password must be at least 8 characters long.");
+        validate(password, username, DEFAULT_MINIMUM_LENGTH);
+    }
+
+    public void validate(String password, String username, int minimumLength) {
+        int minimum = minimumLength >= 8 && minimumLength <= 64 ? minimumLength : DEFAULT_MINIMUM_LENGTH;
+        if (password == null || password.length() < minimum) {
+            throw new IllegalArgumentException("Password must be at least " + minimum + " characters long.");
+        }
+        if (password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
+            throw new IllegalArgumentException("Password must be no longer than 72 UTF-8 bytes.");
         }
         String normalized = password.toLowerCase(Locale.ROOT);
         String normalizedUsername = username == null ? "" : username.toLowerCase(Locale.ROOT);

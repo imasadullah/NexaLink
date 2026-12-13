@@ -205,6 +205,7 @@ public class AuthService {
 
     @Transactional(noRollbackFor = AuthException.class)
     public void changePassword(String token, String currentPassword, String newPassword) {
+        validatePasswordByteLength("currentPassword", currentPassword);
         Instant now = clock.instant();
         List<Map<String, Object>> rows = jdbc.queryForList("""
                 SELECT s.id AS session_id, s.user_id, u.username, u.password_hash,
@@ -223,7 +224,8 @@ public class AuthService {
             throw recordPasswordFailure(row, now);
         }
         try {
-            passwordPolicy.validate(newPassword, (String) row.get("username"));
+            passwordPolicy.validate(newPassword, (String) row.get("username"),
+                    systemSettingInt("security.password_min_length", 8, 8, 64));
         } catch (IllegalArgumentException exception) {
             throw validation("newPassword", "PASSWORD_POLICY", exception.getMessage());
         }
@@ -250,6 +252,7 @@ public class AuthService {
 
     @Transactional(noRollbackFor = AuthException.class)
     public Instant reauthenticate(String token, String password) {
+        validatePasswordByteLength("password", password);
         Instant now = clock.instant();
         List<Map<String, Object>> rows = jdbc.queryForList("""
                 SELECT s.id AS session_id, s.user_id, u.username, u.password_hash,
@@ -292,6 +295,13 @@ public class AuthService {
 
     private static ApiValidationException validation(String field, String code, String message) {
         return new ApiValidationException(List.of(new ApiErrorResponse.FieldError(field, code, message)));
+    }
+
+    private static void validatePasswordByteLength(String field, String password) {
+        if (password == null || password.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw validation(field, password == null ? "REQUIRED" : "INVALID_VALUE",
+                    password == null ? "Password is required." : "Password must be no longer than 72 UTF-8 bytes.");
+        }
     }
 
     private Profile profile(Map<String, Object> user, long sessionId, Instant idle, Instant absolute) {

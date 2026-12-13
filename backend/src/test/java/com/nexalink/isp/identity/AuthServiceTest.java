@@ -388,6 +388,19 @@ class AuthServiceTest {
     }
 
     @Test
+    void passwordChangeUsesConfiguredMinimumLength() {
+        createUser();
+        AuthService.LoginResult login = auth.login(username, "Safe synthetic pass 29", "test-agent");
+        setSystemSetting("security.password_min_length", "20");
+
+        ApiValidationException error = assertThrows(ApiValidationException.class,
+                () -> auth.changePassword(login.token(), "Safe synthetic pass 29", "New synthetic pass"));
+
+        assertTrue(error.fieldErrors().stream().anyMatch(field -> "newPassword".equals(field.field())
+                && "PASSWORD_POLICY".equals(field.code())));
+    }
+
+    @Test
     void reauthenticationStoresTimestampOnCurrentSession() {
         createUser();
         AuthService.LoginResult login = auth.login(username, "Safe synthetic pass 29", "test-agent");

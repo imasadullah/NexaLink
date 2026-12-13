@@ -17,10 +17,10 @@
 - Local service checks: `curl -i http://127.0.0.1:8080/`; `curl http://127.0.0.1:8080/api/v1/system/ping`; `lsof -nP -iTCP:8080 -sTCP:LISTEN`.
 
 ## 3. Status
-- Status: T-009c deferred fix i complete; awaiting owner DB-backed package.
+- Status: T-009c deferred fix k in progress; first item complete, awaiting owner DB-backed package.
 - Last completed: T-009c deferred fix i: session idle, absolute, and re-authentication timeouts read `session.*` settings with documented defaults/range fallback; idle expiry is clamped to absolute expiry. Added regression coverage; package not run in sandbox.
 - Next 3 tasks:
-  1. T-009c deferred fix k: smaller security follow-ups (see deferred list).
+  1. T-009c deferred fix k remaining items: no-cache index, session cookie Max-Age, profile identifiers, Permissions-Policy/CORP headers, audit append-only DB account.
   2. T-011: user and role management UI and profile.
   3. T-010b: recovery-code reset (E-20), when sequenced after prerequisite security follow-ups.
 - T-011 must not start before deferred fixes a, c, e, j are done. T-010b (recovery-code reset, E-20) stays later.
@@ -48,14 +48,15 @@
 - T-009c deferred fix g: ordered `RequestSecurityFilter` first and added `ApiErrorWriter` for standard JSON error bodies from CSRF/session filters; raw HTTP integration coverage checks headers and body fields. Files: `common/api/ApiErrorWriter.java`, `common/api/RequestSecurityFilter.java`, `identity/api/CsrfFilter.java`, `identity/api/SessionAuthenticationFilter.java`, `identity/CsrfFilterTest.java`, `system/api/FrontendSecurityIntegrationTest.java`. Build not run in sandbox; awaiting owner DB-backed package.
 - T-009c deferred fix h: `AuditService` stores the request's `RequestSecurityFilter` correlation ID; non-request writes generate an ID. Added correlation propagation regression coverage in `identity/AuthServiceTest.java`. Maven/MySQL package not run in sandbox; awaiting owner build.
 - T-009c deferred fix i: `AuthService` reads idle, absolute, and re-authentication timeout settings from `system_setting`, applies documented defaults/ranges, and clamps idle expiry at the absolute expiry on login and activity refresh. Added configurable-timeout coverage in `identity/AuthServiceTest.java`. Maven/MySQL package not run in sandbox; awaiting owner build.
+- T-009c deferred fix k, first item only: password changes use DOC-09's configurable `security.password_min_length`; password policy and reauthentication/change-password inputs enforce bcrypt's 72 UTF-8 byte limit. Added unit and DB-backed regression coverage. Package not run in sandbox; awaiting owner build.
 
 ## 5. In-progress checkpoint
-No code task in progress; T-009c deferred fix i is complete. Awaiting owner DB-backed package.
-- Done: AuthService reads `session.idle_timeout_minutes`, `session.absolute_timeout_hours`, and `session.reauth_window_minutes`; idle expiry is clamped to the absolute expiry at login and on authenticated activity. Regression coverage added.
-- Remaining: owner runs the DB-backed package and reports the result; next implementation task is deferred fix k.
-- Uncommitted files: `AI_STATE.md`, `backend/src/main/java/com/nexalink/isp/identity/application/AuthService.java`, `backend/src/test/java/com/nexalink/isp/identity/AuthServiceTest.java`.
-- Current problem: Maven/MySQL cannot run in this sandbox; backend package was not run.
-- Exact next action: Owner runs `cd backend && set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package`.
+Task: T-009c deferred fix k (split; first password-policy item).
+- Done so far: password changes honor `security.password_min_length` (DOC-09 range 8–64, fallback 8); password policy/change-password/reauthentication reject passwords over 72 UTF-8 bytes.
+- Remaining: (1) index.html no-cache, (2) session cookie without Max-Age, (3) public identifiers in Profile instead of sessionId/employeeId, (4) Permissions-Policy and CORP headers, (5) separate append-only audit DB account (risk for T-038).
+- Uncommitted files: `AI_STATE.md`, `backend/src/main/java/com/nexalink/isp/identity/PasswordPolicy.java`, `backend/src/main/java/com/nexalink/isp/identity/application/AuthService.java`, `backend/src/test/java/com/nexalink/isp/identity/PasswordPolicyTest.java`, `backend/src/test/java/com/nexalink/isp/identity/AuthServiceTest.java`.
+- Current problem: Maven/MySQL cannot run in this sandbox; backend package was not run. `security.password_max_length` is not defined in DOC-09, so no separate configurable maximum was invented; 72-byte bcrypt cap is enforced.
+- Exact next action: continue the next deferred fix k item after owner package review, starting with index.html no-cache.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied; DB variables are external and no `.zshrc` modification was needed for database configuration.
@@ -71,10 +72,12 @@ No code task in progress; T-009c deferred fix i is complete. Awaiting owner DB-b
 - Deferred fix f has no DOC-18 section 4 task row; followed the explicit AI_STATE task and nearest T-006 authorization read list. Its existing DB permission, denied-user, and role_version cache tests were retained and supplemented with allowlist and cookie assertions.
 - Deferred fix h has no DOC-18 section 4 task row; followed the explicit AI_STATE task and nearest audit task T-007's DOC-06 §12, DOC-13 §3.4 and DOC-03 §3.23 references.
 - Deferred fix i has no DOC-18 section 4 task row; followed DOC-18 T-005's session/auth read list and consulted DOC-09 §5 for the authoritative setting keys and ranges. Mapped documents are present with filenames that omit the numeric prefixes.
+- Deferred fix k has no DOC-18 section 4 task row; split due to scope, following its explicit AI_STATE item order. DOC-09 defines `security.password_min_length` but no `security.password_max_length`; max-setting behavior remains an open question.
 - T-009 bundle warning budget is 700 kB from measured 619.62 kB; old static files/running backend caused a stale-build false alarm. For static/CSP changes, use `./mvnw clean` and a private browser window.
 
 ## 7. Open questions
 - Q-02 billing model, Q-03 proof by payment method, Q-13 receipt format remain for their documented decision points. Lockout schedule/acceptance sequencing resolved by D-042/E-15.
+- Q-14: DOC-09 has no password maximum setting key/range; should a configurable maximum be added, or is the 72 UTF-8 byte bcrypt cap the only maximum?
 - Attachment GPS EXIF default is true for customer attachments and false for technician site photos; bootstrap stores general default true. Context enforcement belongs with attachment handling.
 - T-009 manual browser outcomes remain unreported for TC-AUTH-008 Back after logout, cookie flags, storage, CSRF header, weak-password message, timeout behavior and `/auth/session` 403. CSP console check passed and look was approved. Logged-out GET session gives `401 AUTH_SESSION_EXPIRED`; POST without valid CSRF gives `403 CSRF_INVALID` before session evaluation; with valid CSRF/no session it gives 401. Forced-password-change session may give `403 AUTH_PASSWORD_CHANGE_REQUIRED` either method. Earlier browser 403 remains unattributed without response body/session/CSRF state; auth behavior unchanged.
 
