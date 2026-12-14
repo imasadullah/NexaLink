@@ -8,7 +8,6 @@ export interface AuthProfile {
   roles: string[];
   permissions: PermissionGrant[];
   mustChangePassword: boolean;
-  sessionId: number;
   recentlyAuthenticated: boolean;
   createdAt: string;
   lastActivityAt: string;

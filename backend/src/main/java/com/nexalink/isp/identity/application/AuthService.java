@@ -67,9 +67,11 @@ public class AuthService {
         // leave an active session on the shared laptop.
         jdbc.query("SELECT id FROM app_user ORDER BY id LIMIT 1 FOR UPDATE", (rs, row) -> rs.getLong(1));
         List<Map<String, Object>> rows = jdbc.queryForList("""
-                SELECT id, public_id, username, full_name, password_hash, status, must_change_password,
-                       failed_attempts, locked_until, consecutive_lockouts, employee_id, role_version
-                FROM app_user WHERE username_normalized = ? FOR UPDATE
+                SELECT u.id, u.public_id, u.username, u.full_name, u.password_hash, u.status, u.must_change_password,
+                       u.failed_attempts, u.locked_until, u.consecutive_lockouts, u.employee_id,
+                       e.public_id AS employee_public_id, u.role_version
+                FROM app_user u LEFT JOIN employee e ON e.id=u.employee_id
+                WHERE u.username_normalized = ? FOR UPDATE
                 """, normalized);
         if (rows.isEmpty()) {
             passwords.matches(password, DUMMY_HASH);
@@ -141,7 +143,7 @@ public class AuthService {
         jdbc.update("UPDATE app_user SET failed_attempts=0, locked_until=NULL, consecutive_lockouts=0, last_login_at=?, updated_at=? WHERE id=?",
                 java.sql.Timestamp.from(now), java.sql.Timestamp.from(now), userId);
         recordLogin(normalized, userId, "SUCCESS", null, sessionId, now);
-        return new LoginResult(token, profile(user, sessionId, idleExpires, absoluteExpires));
+        return new LoginResult(token, profile(user, idleExpires, absoluteExpires));
     }
 
     @Transactional
@@ -173,8 +175,9 @@ public class AuthService {
         List<Map<String, Object>> rows = jdbc.queryForList("""
                 SELECT s.id AS session_id, s.user_id, s.created_at, s.last_activity_at, s.idle_expires_at,
                        s.absolute_expires_at, s.ended_at, s.end_reason, s.reauth_at, u.public_id, u.username, u.full_name,
-                       u.must_change_password, u.employee_id, u.status, u.role_version
+                       u.must_change_password, u.employee_id, e.public_id AS employee_public_id, u.status, u.role_version
                 FROM user_session s JOIN app_user u ON u.id = s.user_id
+                LEFT JOIN employee e ON e.id=u.employee_id
                 WHERE s.token_hash = ?
                 """, sha256(token));
         if (rows.isEmpty()) throw AuthException.unauthenticated();
@@ -200,7 +203,7 @@ public class AuthService {
             jdbc.update("UPDATE user_session SET last_activity_at = ?, idle_expires_at = ? WHERE id = ?",
                     java.sql.Timestamp.from(now), java.sql.Timestamp.from(idle), sessionId);
         }
-        return profile(row, sessionId, idle, absolute);
+        return profile(row, idle, absolute);
     }
 
     @Transactional(noRollbackFor = AuthException.class)
@@ -304,7 +307,7 @@ public class AuthService {
         }
     }
 
-    private Profile profile(Map<String, Object> user, long sessionId, Instant idle, Instant absolute) {
+    private Profile profile(Map<String, Object> user, Instant idle, Instant absolute) {
         long userId;
         if (user.containsKey("user_id")) userId = ((Number) user.get("user_id")).longValue();
         else userId = ((Number) user.get("id")).longValue();
@@ -318,8 +321,8 @@ public class AuthService {
         Instant reauthAt = instant(user.get("reauth_at"));
         boolean recentlyAuthenticated = reauthAt != null && !reauthAt.plus(reauthWindow()).isBefore(clock.instant());
         return new Profile((String) user.get("public_id"), (String) user.get("username"),
-                (String) user.get("full_name"), user.get("employee_id") == null ? null : user.get("employee_id").toString(),
-                roles, permissions, Boolean.TRUE.equals(user.get("must_change_password")), sessionId,
+                (String) user.get("full_name"), (String) user.get("employee_public_id"),
+                roles, permissions, Boolean.TRUE.equals(user.get("must_change_password")),
                 recentlyAuthenticated,
                 instant(user.get("created_at")), instant(user.get("last_activity_at")), idle, absolute);
     }
@@ -400,7 +403,7 @@ public class AuthService {
 
     public record LoginResult(String token, Profile profile) {}
     public record Profile(String id, String username, String fullName, String employeeId, List<String> roles,
-                          List<Permission> permissions, boolean mustChangePassword, long sessionId, boolean recentlyAuthenticated,
+                          List<Permission> permissions, boolean mustChangePassword, boolean recentlyAuthenticated,
                           Instant createdAt, Instant lastActivityAt, Instant idleExpiresAt, Instant absoluteExpiresAt) {}
     public record SessionView(Profile profile, long secondsRemaining) {}
 }

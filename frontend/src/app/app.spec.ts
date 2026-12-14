@@ -11,7 +11,7 @@ import { ConfirmService } from './core/confirm.service';
 describe('App', () => {
   const forcedProfile = {
     id: 'fake-user', username: 'owner', fullName: 'Test Owner', employeeId: null,
-    roles: ['Owner'], permissions: [], mustChangePassword: true, sessionId: 1,
+    roles: ['Owner'], permissions: [], mustChangePassword: true,
     recentlyAuthenticated: false, createdAt: '', lastActivityAt: '', idleExpiresAt: '', absoluteExpiresAt: ''
   } as AuthProfile;
 

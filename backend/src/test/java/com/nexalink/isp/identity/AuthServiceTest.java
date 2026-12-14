@@ -29,6 +29,9 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -82,7 +85,7 @@ class AuthServiceTest {
         assertNotEquals(login.token(), jdbc.queryForObject("SELECT token_hash FROM user_session WHERE user_id = " +
                 "(SELECT id FROM app_user WHERE username_normalized = ?)", String.class, username));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM login_history WHERE username_attempted=? " +
-                "AND result='SUCCESS' AND session_id=?", Integer.class, username, login.profile().sessionId()));
+                "AND result='SUCCESS' AND session_id=?", Integer.class, username, sessionId(login)));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE username=? AND action='LOGIN_SUCCESS'",
                 Integer.class, username));
         assertDoesNotThrow(() -> auth.authenticate(login.token(), false));
@@ -91,6 +94,26 @@ class AuthServiceTest {
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE username=? AND action='LOGOUT'",
                 Integer.class, username));
         assertThrows(AuthException.class, () -> auth.authenticate(login.token(), false));
+    }
+
+    @Test
+    void profileUsesPublicEmployeeIdentifierAndDoesNotExposeSessionDatabaseId() {
+        createUser();
+        String employeePublicId = UUID.randomUUID().toString();
+        var now = java.sql.Timestamp.from(Instant.now());
+        jdbc.update("""
+                INSERT INTO employee (public_id, code, full_name, designation, joining_date, status, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
+                """, employeePublicId, "EMP-" + UUID.randomUUID().toString().substring(0, 8),
+                "Synthetic Employee", "Technician", java.sql.Date.valueOf("2026-01-01"), now, now);
+        jdbc.update("UPDATE app_user SET employee_id=(SELECT id FROM employee WHERE public_id=?) WHERE username_normalized=?",
+                employeePublicId, username);
+
+        AuthService.Profile profile = auth.login(username, "Safe synthetic pass 29", "test-agent").profile();
+
+        assertEquals(employeePublicId, profile.employeeId());
+        assertFalse(java.util.Arrays.stream(AuthService.Profile.class.getRecordComponents())
+                .anyMatch(component -> component.getName().equals("sessionId")));
     }
 
     @Test
@@ -107,7 +130,7 @@ class AuthServiceTest {
 
         auth.authenticate(login.token(), true);
         Instant refreshedIdle = jdbc.queryForObject("SELECT idle_expires_at FROM user_session WHERE id=?",
-                java.sql.Timestamp.class, login.profile().sessionId()).toInstant();
+                java.sql.Timestamp.class, sessionId(login)).toInstant();
         assertEquals(20 * 60L, refreshedIdle.getEpochSecond() - Instant.now().getEpochSecond(), 2);
 
         Instant reauthUntil = auth.reauthenticate(login.token(), "Safe synthetic pass 29");
@@ -289,7 +312,7 @@ class AuthServiceTest {
         jdbc.update("UPDATE app_user SET must_change_password=TRUE WHERE username_normalized=?", username);
         AuthService.LoginResult login = auth.login(username, "Safe synthetic pass 29", "test-agent");
         Instant originalActivity = jdbc.queryForObject("SELECT last_activity_at FROM user_session WHERE id=?",
-                (rs, row) -> rs.getTimestamp(1).toInstant(), login.profile().sessionId());
+                (rs, row) -> rs.getTimestamp(1).toInstant(), sessionId(login));
 
         MockHttpServletRequest sessionRequest = request("/api/v1/auth/session");
         sessionRequest.setMethod("GET");
@@ -301,7 +324,7 @@ class AuthServiceTest {
         assertEquals(200, sessionResponse.getStatus());
         assertSame(sessionRequest, sessionChain.getRequest());
         assertEquals(originalActivity, jdbc.queryForObject("SELECT last_activity_at FROM user_session WHERE id=?",
-                (rs, row) -> rs.getTimestamp(1).toInstant(), login.profile().sessionId()));
+                (rs, row) -> rs.getTimestamp(1).toInstant(), sessionId(login)));
 
         MockHttpServletRequest blocked = request("/api/v1/customers");
         blocked.setCookies(new Cookie("NEXALINK_SESSION", login.token()));
@@ -322,7 +345,7 @@ class AuthServiceTest {
         assertEquals("AUTH_SUPERSEDED", rejected.code());
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM login_history WHERE user_id=" +
                 "(SELECT id FROM app_user WHERE username_normalized=?) AND result='SUPERSEDED' AND session_id=?",
-                Integer.class, username, first.profile().sessionId()));
+                Integer.class, username, sessionId(first)));
         assertDoesNotThrow(() -> auth.authenticate(second.token(), false));
     }
 
@@ -336,7 +359,7 @@ class AuthServiceTest {
         AuthService.LoginResult second = auth.login(username, "Safe synthetic pass 29", "test-agent");
 
         assertEquals("SUPERSEDED", jdbc.queryForObject("SELECT end_reason FROM user_session WHERE id=?",
-                String.class, first.profile().sessionId()));
+                String.class, sessionId(first)));
         assertEquals("SUPERSEDED", jdbc.queryForObject("SELECT end_reason FROM user_session WHERE user_id=" +
                 "(SELECT id FROM app_user WHERE username_normalized=?)", String.class, otherUsername));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM login_history WHERE username_attempted=? " +
@@ -349,16 +372,16 @@ class AuthServiceTest {
         createUser();
         AuthService.LoginResult login = auth.login(username, "Safe synthetic pass 29", "test-agent");
         jdbc.update("UPDATE user_session SET idle_expires_at=? WHERE id=?",
-                java.sql.Timestamp.from(Instant.now().minusSeconds(1)), login.profile().sessionId());
+                java.sql.Timestamp.from(Instant.now().minusSeconds(1)), sessionId(login));
 
         AuthException rejected = assertThrows(AuthException.class, () -> auth.authenticate(login.token(), false));
 
         assertEquals("AUTH_SESSION_EXPIRED", rejected.code());
         assertEquals("TIMEOUT", jdbc.queryForObject("SELECT end_reason FROM user_session WHERE id=?", String.class,
-                login.profile().sessionId()));
+                sessionId(login)));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM login_history WHERE user_id=" +
                 "(SELECT id FROM app_user WHERE username_normalized=?) AND result='TIMEOUT' AND session_id=?",
-                Integer.class, username, login.profile().sessionId()));
+                Integer.class, username, sessionId(login)));
     }
 
     @Test
@@ -408,7 +431,7 @@ class AuthServiceTest {
         auth.reauthenticate(login.token(), "Safe synthetic pass 29");
 
         assertNotNull(jdbc.queryForObject("SELECT reauth_at FROM user_session WHERE id=?", java.sql.Timestamp.class,
-                login.profile().sessionId()));
+                sessionId(login)));
     }
 
     @Test
@@ -440,9 +463,19 @@ class AuthServiceTest {
         assertNotNull(jdbc.queryForObject("SELECT locked_until FROM app_user WHERE username_normalized=?",
                 java.sql.Timestamp.class, username));
         assertEquals("LOCKOUT", jdbc.queryForObject("SELECT end_reason FROM user_session WHERE id=?",
-                String.class, login.profile().sessionId()));
+                String.class, sessionId(login)));
         assertEquals(5, jdbc.queryForObject("SELECT COUNT(*) FROM login_history WHERE username_attempted=? " +
                 "AND result='FAILURE'", Integer.class, username));
+    }
+
+    private long sessionId(AuthService.LoginResult login) {
+        try {
+            String tokenHash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(login.token().getBytes(StandardCharsets.UTF_8)));
+            return jdbc.queryForObject("SELECT id FROM user_session WHERE token_hash=?", Long.class, tokenHash);
+        } catch (java.security.NoSuchAlgorithmException exception) {
+            throw new IllegalStateException(exception);
+        }
     }
 
     private void createUser() {
