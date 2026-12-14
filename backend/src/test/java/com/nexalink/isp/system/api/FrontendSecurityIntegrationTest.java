@@ -33,6 +33,9 @@ class FrontendSecurityIntegrationTest {
         HttpResponse<String> response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
         assertEquals(200, response.statusCode());
         assertEquals(CSP, response.headers().firstValue("Content-Security-Policy").orElse(null));
+        assertEquals("camera=(self), microphone=(), geolocation=()",
+                response.headers().firstValue("Permissions-Policy").orElse(null));
+        assertEquals("same-origin", response.headers().firstValue("Cross-Origin-Resource-Policy").orElse(null));
         assertEquals("no-cache, no-store, must-revalidate", response.headers().firstValue("Cache-Control").orElse(null));
         String index = response.body();
         assertNotNull(index);
@@ -74,6 +77,8 @@ class FrontendSecurityIntegrationTest {
         assertTrue(response.contains("X-Content-Type-Options: nosniff"), response);
         assertTrue(response.contains("X-Frame-Options: DENY"), response);
         assertTrue(response.contains("Referrer-Policy: no-referrer"), response);
+        assertTrue(response.contains("Permissions-Policy: camera=(self), microphone=(), geolocation=()"), response);
+        assertTrue(response.contains("Cross-Origin-Resource-Policy: same-origin"), response);
         assertTrue(response.contains("Content-Security-Policy: " + CSP), response);
         assertTrue(response.contains("\"type\":\"https://isp.local/errors/"), response);
         assertTrue(response.contains("\"fieldErrors\":[]"), response);
