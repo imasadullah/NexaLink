@@ -107,6 +107,6 @@ class CurrentUserTest {
     private AuthService.Profile profile(List<Permission> permissions) {
         Instant now = Instant.parse("2026-01-01T00:00:00Z");
         return new AuthService.Profile("public-user-id", "tester", "Test User", "employee-public-id",
-                List.of(), permissions, false, 1, false, now, now, now.plusSeconds(60), now.plusSeconds(600));
+                List.of(), permissions, false, false, now, now, now.plusSeconds(60), now.plusSeconds(600));
     }
 }

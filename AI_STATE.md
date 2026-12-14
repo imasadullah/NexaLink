@@ -17,10 +17,10 @@
 - Local service checks: `curl -i http://127.0.0.1:8080/`; `curl http://127.0.0.1:8080/api/v1/system/ping`; `lsof -nP -iTCP:8080 -sTCP:LISTEN`.
 
 ## 3. Status
-- Status: T-009c deferred fix k remaining items; session-cookie sub-step completed, awaiting owner DB-backed package.
-- Last completed sub-step: T-009c deferred fix k session cookie has no Max-Age. Maven/MySQL package awaits owner.
+- Status: T-009c deferred fix k; failed owner build fix applied, awaiting owner build.
+- Last completed sub-step: Updated the stale `CurrentUserTest` Profile fixture to match the identifier-safe Profile record signature; awaiting owner DB-backed package.
 - Next 3 tasks:
-  1. T-009c deferred fix k remaining items: profile identifiers, Permissions-Policy/CORP headers, audit append-only DB account.
+  1. T-009c deferred fix k remaining items: Permissions-Policy/CORP headers and audit append-only DB account.
   2. T-011: user and role management UI and profile.
   3. T-010b: recovery-code reset (E-20), when sequenced after prerequisite security follow-ups.
 - T-011 must not start before deferred fixes a, c, e, j are done. T-010b (recovery-code reset, E-20) stays later.
@@ -51,14 +51,16 @@
 - T-009c deferred fix k, first item only: password changes use DOC-09's configurable `security.password_min_length`; password policy and reauthentication/change-password inputs enforce bcrypt's 72 UTF-8 byte limit. Added unit and DB-backed regression coverage. Package not run in sandbox; awaiting owner build.
 - T-009c deferred fix k, second item: `/` and `/index.html` responses set `Cache-Control: no-cache, no-store, must-revalidate`; added root-response integration assertion. Maven/MySQL not run in sandbox; awaiting owner package. Files: `common/api/RequestSecurityFilter.java`, `system/api/FrontendSecurityIntegrationTest.java`.
 - T-009c deferred fix k, third item: login session cookie omits `Max-Age` (browser-session cookie); existing login-cookie MockMvc test asserts `getMaxAge() == -1`. Maven/MySQL not run in sandbox; awaiting owner package. Files: `identity/api/AuthController.java`, `identity/api/RoleQueryControllerTest.java`.
+- T-009c deferred fix k, fourth item: Profile resolves linked employee IDs to existing employee public UUIDs and omits internal session database ID. Focused test covers UUID mapping and session ID absence; session-specific test lookups now derive DB IDs from token hashes. `CI=true npm run build` passed; Maven/MySQL not run in sandbox, awaiting owner package. Files: `identity/application/AuthService.java`, `identity/AuthServiceTest.java`, frontend `core/auth.models.ts`, `app.spec.ts`.
+- Failed owner build fix: removed the obsolete `sessionId` constructor argument from the `CurrentUserTest` Profile fixture. Maven/MySQL not run in sandbox; awaiting owner build. File: `backend/src/test/java/com/nexalink/isp/security/CurrentUserTest.java`.
 
 ## 5. In-progress checkpoint
-Task: T-009c deferred fix k (split; session-cookie sub-step complete).
-- Done so far: password policy minimum comes from `security.password_min_length`; inputs enforce bcrypt's 72 UTF-8 byte cap. `/` and `/index.html` use no-cache headers. Login session cookie has no `Max-Age`, with MockMvc assertion.
-- Remaining: (1) public identifiers in Profile instead of sessionId/employeeId, (2) Permissions-Policy and CORP headers, (3) separate append-only audit DB account (risk for T-038).
-- Uncommitted files: `AI_STATE.md`, `backend/src/main/java/com/nexalink/isp/identity/api/AuthController.java`, `backend/src/test/java/com/nexalink/isp/identity/api/RoleQueryControllerTest.java`.
-- Current problem: Maven/MySQL cannot run in this sandbox; package not run. `security.password_max_length` is not defined in DOC-09, so no separate configurable maximum was invented; 72-byte bcrypt cap is enforced.
-- Exact next action: continue T-009c deferred fix k by replacing internal/session identifiers in Profile with public identifiers, after this owner package review.
+Task: Failed owner build fix for T-009c deferred fix k; fix applied, awaiting owner build.
+- Done so far: password policy minimum comes from `security.password_min_length`; inputs enforce bcrypt's 72 UTF-8 byte cap. `/` and `/index.html` use no-cache headers. Login session cookie has no `Max-Age`, with MockMvc assertion. Profile resolves employeeId to the existing employee public UUID and no longer exposes the internal session ID.
+- Remaining: Owner reruns the DB-backed package; T-009c deferred fix k still has Permissions-Policy/CORP headers and a separate append-only audit DB account (risk for T-038) outstanding.
+- Uncommitted files: `AI_STATE.md`, `backend/src/main/java/com/nexalink/isp/identity/application/AuthService.java`, `backend/src/test/java/com/nexalink/isp/identity/AuthServiceTest.java`, `backend/src/test/java/com/nexalink/isp/security/CurrentUserTest.java`, `frontend/src/app/app.spec.ts`, `frontend/src/app/core/auth.models.ts`.
+- Current problem: Owner reported `CurrentUserTest` passed 13 constructor arguments after `Profile` dropped `sessionId`; fixture now matches the 12-component record. Maven/MySQL cannot run in this sandbox and was not run.
+- Exact next action: run the DB-backed backend package command and report its result.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied; DB variables are external and no `.zshrc` modification was needed for database configuration.
