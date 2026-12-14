@@ -17,10 +17,10 @@
 - Local service checks: `curl -i http://127.0.0.1:8080/`; `curl http://127.0.0.1:8080/api/v1/system/ping`; `lsof -nP -iTCP:8080 -sTCP:LISTEN`.
 
 ## 3. Status
-- Status: T-009c deferred fix k in progress; Permissions-Policy/CORP headers added, audit database privileges remain.
-- Last completed sub-step: Added Permissions-Policy/CORP headers and response assertions; backend package awaits owner verification.
+- Status: T-009c implementation items are complete except audit append-only privileges, deferred to T-038 by proposed D-046; DB-backed package verification awaits owner.
+- Last completed sub-step: Recorded proposed D-046 and risk R-21 in DOC-19; marked audit privileges deferred to T-038. Next unfinished T-009c action is DB-backed package verification.
 - Next 3 tasks:
-  1. T-009c deferred fix k remaining item: audit append-only database privileges.
+  1. Run DB-backed backend package to verify T-009c; audit grant changes and related fixture changes are deferred to T-038.
   2. T-011: user and role management UI and profile.
   3. T-010b: recovery-code reset (E-20), when sequenced after prerequisite security follow-ups.
 - T-011 must not start before deferred fixes a, c, e, j are done. T-010b (recovery-code reset, E-20) stays later.
@@ -54,17 +54,18 @@
 - T-009c deferred fix k, fourth item: Profile resolves linked employee IDs to existing employee public UUIDs and omits internal session database ID. Focused test covers UUID mapping and session ID absence; session-specific test lookups now derive DB IDs from token hashes. `CI=true npm run build` passed; Maven/MySQL not run in sandbox, awaiting owner package. Files: `identity/application/AuthService.java`, `identity/AuthServiceTest.java`, frontend `core/auth.models.ts`, `app.spec.ts`.
 - Failed owner build fix: removed the obsolete `sessionId` constructor argument from the `CurrentUserTest` Profile fixture. Maven/MySQL not run in sandbox; awaiting owner build. File: `backend/src/test/java/com/nexalink/isp/security/CurrentUserTest.java`.
 - T-009c deferred fix k, fifth item: shared security filter sends Permissions-Policy and same-origin Cross-Origin-Resource-Policy headers; integration and MockMvc assertions cover normal and filter-error responses. Maven/MySQL not run in sandbox; awaiting owner package. Files: `common/api/RequestSecurityFilter.java`, `system/api/FrontendSecurityIntegrationTest.java`, `system/api/SystemControllerTest.java`.
+- T-009c audit-privilege item: deferred to T-038 by proposed DOC-19 D-046; runtime split-account grants, effective-privilege installer test, and audit cleanup fixture changes are not part of current implementation.
 
 ## 5. In-progress checkpoint
-Task: T-009c deferred fix k; security headers completed, append-only audit database privileges remain.
+Task: T-009c; audit append-only privileges deferred to T-038 by proposed D-046; next action is DB-backed package verification.
 - Done so far: password minimum comes from `security.password_min_length`; inputs enforce bcrypt's 72 UTF-8 byte cap. `/` and `/index.html` use no-cache headers. Login session cookie has no `Max-Age`, with MockMvc assertion. Profile resolves employee IDs to existing employee public UUIDs and omits internal session IDs. Permissions-Policy permits same-origin camera use and denies microphone/geolocation; CORP is `same-origin`.
 - Remaining:
-  1. Define/provide the database provisioning step that grants the runtime account SELECT/INSERT on `audit_log` and `login_history` only, with no UPDATE/DELETE, while granting application table writes individually.
-  2. Add verification for those effective privileges and reconcile test fixtures that directly delete audit rows.
-  3. Run the DB-backed backend package.
-- Uncommitted files: `AI_STATE.md`, `backend/src/main/java/com/nexalink/isp/common/api/RequestSecurityFilter.java`, `backend/src/test/java/com/nexalink/isp/system/api/FrontendSecurityIntegrationTest.java`, `backend/src/test/java/com/nexalink/isp/system/api/SystemControllerTest.java`.
-- Current problem: repo has no database-user provisioning script or complete table-specific runtime grant manifest. DOC-13 §3.4 forbids schema-level blanket writes; adding an isolated audit grant without the existing runtime privilege profile would not make append-only effective. DOC-07 §2 was not in the selected backlog read list; it is needed to identify where the database account is provisioned before changing grants. Maven/MySQL cannot run in this sandbox and was not run.
-- Exact next action: read DOC-07 §2 for the provisioning path, then establish the least-privilege runtime grant manifest and implement/verify append-only audit privileges.
+  1. Run DB-backed backend package for T-009c; awaiting owner build.
+  2. Audit grants, effective-privilege verification, and audit cleanup fixture changes are deferred to T-038 by proposed D-046.
+- Uncommitted files: `AI_STATE.md` and `docs/decision-log-errata-and-risk-register.md`.
+- Current problem: no implementation issue remains in T-009c; DB-backed package result has not been reported.
+- Verification: awaiting owner build; exact command: `cd backend && set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package`.
+- Exact next action: run the DB-backed package with the command above; do not start T-011 until the T-009c verification result is known.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied; DB variables are external and no `.zshrc` modification was needed for database configuration.
@@ -87,9 +88,11 @@ Task: T-009c deferred fix k; security headers completed, append-only audit datab
 ## 7. Open questions
 - Q-02 billing model, Q-03 proof by payment method, Q-13 receipt format remain for their documented decision points. Lockout schedule/acceptance sequencing resolved by D-042/E-15.
 - Q-14: DOC-09 has no password maximum setting key/range; should a configurable maximum be added, or is the 72 UTF-8 byte bcrypt cap the only maximum?
-- Q-15: DOC-13 §3.4 requires table-specific runtime writes and restricted audit/login-history privileges, but the repo has no DB-user provisioning script or complete grants manifest. Read DOC-07 §2 to determine where installation provisions the runtime account before implementing audit immutability.
 - Attachment GPS EXIF default is true for customer attachments and false for technician site photos; bootstrap stores general default true. Context enforcement belongs with attachment handling.
 - T-009 manual browser outcomes remain unreported for TC-AUTH-008 Back after logout, cookie flags, storage, CSRF header, weak-password message, timeout behavior and `/auth/session` 403. CSP console check passed and look was approved. Logged-out GET session gives `401 AUTH_SESSION_EXPIRED`; POST without valid CSRF gives `403 CSRF_INVALID` before session evaluation; with valid CSRF/no session it gives 401. Forced-password-change session may give `403 AUTH_PASSWORD_CHANGE_REQUIRED` either method. Earlier browser 403 remains unattributed without response body/session/CSRF state; auth behavior unchanged.
+
+### Deferred
+- D-046 (Proposed) defers production split-account provisioning, table-specific grants, effective-privilege installer verification, and audit cleanup fixture changes to T-038. Until then, the application account can alter `audit_log`; see DOC-19 risk R-21 (score 6). Development/tests continue using one account and test audit deletes remain unchanged.
 
 ## 8. Known issues
 - Existing Angular build warning and npm audit/install-script notices remain; no `npm audit fix` was run. Maven optional Flyway/Redgate metadata may log 401 although dependency resolution/tests succeeded.
@@ -103,16 +106,16 @@ Task: T-009c deferred fix k; security headers completed, append-only audit datab
 - Key tests: `identity/api/RoleQueryControllerTest.java`, `identity/application/PermissionCacheTest.java`, `security/EndpointDeclarationWebScanTest.java`, `BootstrapCommandApplicationTest.java`, `system/api/FrontendSecurityIntegrationTest.java` under `backend/src/test/java/com/nexalink/isp/`.
 - `frontend/src/app/core/` auth/permission/session services; `frontend/src/app/features/auth/` auth pages; `frontend/src/app/layout/`, `shared/` shell/components.
 
-## 10. Deferred fixes (NOT done; before T-011 / go-live)
-a) DONE — wrong password in change-password and reauthenticate counts toward lockout; threshold lock ends the user's sessions.
-b) Inactive-account status is revealed only after a correct password (locked response accepted as risk D-044).
-c) Single-session rule: login ends ALL other sessions of any user and the session of an incoming cookie (DOC-06 section 1).
-d) DONE — login input hardening: missing/blank fields return validation errors; usernames over 32 chars and passwords over 72 UTF-8 bytes are rejected before audit/history writes.
-e) CSRF and session filters use raw getRequestURI: normalize paths (//api, /./, ;x=1, trailing slash, %2e) with real-HTTP tests.
-f) DONE — tests: @PublicEndpoint allowlist (login, csrf, ping only); permission codes exist in DB; denied-user 403; role_version cache invalidation; cookie-flags HTTP test.
-g) DONE — RequestSecurityFilter runs first so filter-generated 401/403 carry CSP, nosniff, no-store and correlation id; one shared standard JSON error writer.
-h) DONE — audit rows use the request correlation ID.
-i) DONE — session idle/absolute/reauth timeouts read `session.*` settings; idle expiry is clamped to absolute expiry. Regression coverage added.
-j) Frontend: error.interceptor must log out only for AUTH_SESSION_EXPIRED, AUTH_SUPERSEDED, AUTHENTICATION_REQUIRED (not on a wrong current password); authGuard calls inject() after await (breaks at first route with data.permission); SessionManager needs a 1-second countdown and server-provided absoluteSecondsRemaining; single-flight CSRF refresh.
-k) Smaller: password min/max from settings and 72-byte rule; index.html no-cache; session cookie without Max-Age; public ids instead of sessionId/employeeId in Profile; Permissions-Policy and CORP headers; audit append-only needs a separate DB account (risk for T-038).
+## 10. T-009c fixes and T-009 acceptance
+a) DONE — wrong password in change-password and reauthenticate counts toward lockout; threshold lock ends the user's sessions (`282d1dd`).
+b) DONE — inactive-account status is revealed only after a correct password (locked response accepted as risk D-044; `1ce74cc`).
+c) DONE — successful login supersedes sessions across accounts and handles incoming session cookies (`fe00d67`).
+d) DONE — login input hardening: missing/blank fields return validation errors; usernames over 32 chars and passwords over 72 UTF-8 bytes are rejected before audit/history writes (`f7ed05a`).
+e) DONE — CSRF and session filters canonicalize duplicate separators, dot segments including `%2e`, matrix parameters and trailing slash, with raw HTTP tests (`cf975ef`).
+f) DONE — tests: @PublicEndpoint allowlist (login, csrf, ping only); permission codes exist in DB; denied-user 403; role_version cache invalidation; cookie-flags HTTP test. Coverage is recorded in handoff `01c28ca`; underlying catalogue/authorization coverage predates T-009c.
+g) DONE — RequestSecurityFilter runs first so filter-generated 401/403 carry CSP, nosniff, no-store and correlation id; one shared standard JSON error writer (`7bab4a2`).
+h) DONE — audit rows use the request correlation ID (`c002ff0`).
+i) DONE — session idle/absolute/reauth timeouts read `session.*` settings; idle expiry is clamped to absolute expiry. Regression coverage added (`2923e98`).
+j) DONE — frontend session expiry/error handling, guard injection, absolute countdown, and single-flight CSRF refresh (`5b0032b`).
+k) DONE except audit append-only privileges deferred by proposed D-046 to T-038: password minimum setting and 72-byte rule (`30ae2de`); index no-cache (`dd71834`); session cookie without Max-Age (`8fdade7`); public employee UUIDs/no session ID in Profile (`3c4858a`); Permissions-Policy/CORP (`db467a0`). Password maximum remains Q-14.
 T-009 manual acceptance (TC-AUTH-008 Back after logout, cookie flags, CSRF header, timeout test) was never reported; still open.
