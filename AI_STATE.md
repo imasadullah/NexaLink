@@ -18,7 +18,7 @@
 
 ## 3. Status
 - Status: T-009c implementation is complete; DB-backed package verification awaits owner. Audit append-only privileges are deferred to T-038 by D-046.
-- Last completed sub-step: Confirmed clean working tree and committed D-046 handoff. Sandbox cannot run Maven/MySQL; package verification is awaiting owner.
+- Last completed sub-step: Confirmed clean working tree, no diff, and recent implementation commits. Sandbox cannot run Maven/MySQL; package verification is awaiting owner.
 - Next 3 tasks:
   1. Run DB-backed backend package to verify T-009c; audit grant changes and related fixture changes are deferred to T-038.
   2. T-011: user and role management UI and profile.
@@ -55,6 +55,7 @@
 - Failed owner build fix: removed the obsolete `sessionId` constructor argument from the `CurrentUserTest` Profile fixture. Maven/MySQL not run in sandbox; awaiting owner build. File: `backend/src/test/java/com/nexalink/isp/security/CurrentUserTest.java`.
 - T-009c deferred fix k, fifth item: shared security filter sends Permissions-Policy and same-origin Cross-Origin-Resource-Policy headers; integration and MockMvc assertions cover normal and filter-error responses. Maven/MySQL not run in sandbox; awaiting owner package. Files: `common/api/RequestSecurityFilter.java`, `system/api/FrontendSecurityIntegrationTest.java`, `system/api/SystemControllerTest.java`.
 - T-009c audit-privilege item: deferred to T-038 by proposed DOC-19 D-046; runtime split-account grants, effective-privilege installer test, and audit cleanup fixture changes are not part of current implementation.
+- T-009c verification handoff: confirmed clean tree and recent implementation commits; Maven/MySQL package was not run in this sandbox. Owner package remains pending with the exact command in §2 and §5.
 
 ## 5. In-progress checkpoint
 Task: T-009c; audit append-only privileges deferred to T-038 by proposed D-046; next action is DB-backed package verification.
