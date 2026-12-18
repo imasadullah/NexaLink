@@ -17,8 +17,8 @@
 - Local service checks: `curl -i http://127.0.0.1:8080/`; `curl http://127.0.0.1:8080/api/v1/system/ping`; `lsof -nP -iTCP:8080 -sTCP:LISTEN`.
 
 ## 3. Status
-- Status: T-009c implementation items are complete except audit append-only privileges, deferred to T-038 by proposed D-046; DB-backed package verification awaits owner.
-- Last completed sub-step: Recorded proposed D-046 and risk R-21 in DOC-19; marked audit privileges deferred to T-038. Next unfinished T-009c action is DB-backed package verification.
+- Status: T-009c implementation is complete; DB-backed package verification awaits owner. Audit append-only privileges are deferred to T-038 by D-046.
+- Last completed sub-step: Confirmed clean working tree and committed D-046 handoff. Sandbox cannot run Maven/MySQL; package verification is awaiting owner.
 - Next 3 tasks:
   1. Run DB-backed backend package to verify T-009c; audit grant changes and related fixture changes are deferred to T-038.
   2. T-011: user and role management UI and profile.
@@ -62,10 +62,10 @@ Task: T-009c; audit append-only privileges deferred to T-038 by proposed D-046; 
 - Remaining:
   1. Run DB-backed backend package for T-009c; awaiting owner build.
   2. Audit grants, effective-privilege verification, and audit cleanup fixture changes are deferred to T-038 by proposed D-046.
-- Uncommitted files: `AI_STATE.md` and `docs/decision-log-errata-and-risk-register.md`.
+- Uncommitted files: none at session start; this handoff update is the only expected working-tree change.
 - Current problem: no implementation issue remains in T-009c; DB-backed package result has not been reported.
 - Verification: awaiting owner build; exact command: `cd backend && set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package`.
-- Exact next action: run the DB-backed package with the command above; do not start T-011 until the T-009c verification result is known.
+- Exact next action: owner runs the DB-backed package with the command above and reports the result; do not start T-011 until the T-009c verification result is known.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied; DB variables are external and no `.zshrc` modification was needed for database configuration.
