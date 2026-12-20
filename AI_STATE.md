@@ -17,8 +17,8 @@
 - Local service checks: `curl -i http://127.0.0.1:8080/`; `curl http://127.0.0.1:8080/api/v1/system/ping`; `lsof -nP -iTCP:8080 -sTCP:LISTEN`.
 
 ## 3. Status
-- Status: T-009c implementation is complete; DB-backed package verification awaits owner. Audit append-only privileges are deferred to T-038 by D-046.
-- Last completed sub-step: Confirmed clean working tree, no diff, and recent implementation commits. Sandbox cannot run Maven/MySQL; package verification is awaiting owner.
+- Status: T-009c implementation is complete; awaiting owner DB-backed package verification. Audit append-only privileges are deferred to T-038 by D-046.
+- Last completed sub-step: Confirmed clean working tree, no diff, and recent implementation commits; awaiting owner build.
 - Next 3 tasks:
   1. Run DB-backed backend package to verify T-009c; audit grant changes and related fixture changes are deferred to T-038.
   2. T-011: user and role management UI and profile.
@@ -38,6 +38,7 @@
 - T-010 part 2a: added paginated user list/detail, create with one-time `SecureRandom` temporary password, versioned profile update, activation/deactivation, role assignment with escalation checks and role-version bump; DB-backed package passed (63 tests, 0 failures/errors).
 - T-010 part 2b: unlock and temporary password reset clear lockout fields; reset ends existing sessions; active Owner rows are locked before deactivation or role changes; API and concurrent deactivation coverage added. Owner DB-backed `./mvnw package` passed: [owner build passed] tests, 0 failures, 0 errors (`624a32c`).
 - T-010 part 2c: changed audit query paths and filters to DOC-11; added audit `userId`, `entityType`, `q` and login-history `userId` query coverage. Files: `audit/AuditQueryController.java`, `audit/AuditQueryControllerTest.java`. Verify with the DB-backed package command below; build is awaiting owner.
+- T-009c package handoff: sandbox cannot run Maven/MySQL; implementation is complete and owner verification is awaited. Tree was clean before this state update; no code changed.
 - T-009c deferred fix a: wrong passwords in change-password and reauthentication now count toward lockout; threshold lock ends active sessions. Files: `identity/application/AuthService.java`, `identity/AuthServiceTest.java`. Build not run in sandbox; awaiting owner build.
 - T-009c deferred fix c: successful login supersedes all active sessions across accounts, with per-session login history. Files: `identity/application/AuthService.java`, `identity/AuthServiceTest.java`. Build not run in sandbox; awaiting owner build.
 - T-009c deferred fix e: canonicalize request paths in CSRF/session filters (duplicate separators, dot segments including `%2e`, matrix parameters, trailing slash); added raw HTTP tests. Files: `identity/api/IdentityRequestPath.java`, `identity/api/CsrfFilter.java`, `identity/api/SessionAuthenticationFilter.java`, `system/api/FrontendSecurityIntegrationTest.java`. Build not run in sandbox; awaiting owner build.
@@ -58,13 +59,13 @@
 - T-009c verification handoff: confirmed clean tree and recent implementation commits; Maven/MySQL package was not run in this sandbox. Owner package remains pending with the exact command in §2 and §5.
 
 ## 5. In-progress checkpoint
-Task: T-009c; audit append-only privileges deferred to T-038 by proposed D-046; next action is DB-backed package verification.
+Task: T-009c implementation complete; audit append-only privileges deferred to T-038 by proposed D-046; package verification awaits owner build.
 - Done so far: password minimum comes from `security.password_min_length`; inputs enforce bcrypt's 72 UTF-8 byte cap. `/` and `/index.html` use no-cache headers. Login session cookie has no `Max-Age`, with MockMvc assertion. Profile resolves employee IDs to existing employee public UUIDs and omits internal session IDs. Permissions-Policy permits same-origin camera use and denies microphone/geolocation; CORP is `same-origin`.
 - Remaining:
   1. Run DB-backed backend package for T-009c; awaiting owner build.
   2. Audit grants, effective-privilege verification, and audit cleanup fixture changes are deferred to T-038 by proposed D-046.
 - Uncommitted files: none at session start; this handoff update is the only expected working-tree change.
-- Current problem: no implementation issue remains in T-009c; DB-backed package result has not been reported.
+- Current problem: sandbox cannot run Maven or MySQL; no implementation issue remains in T-009c.
 - Verification: awaiting owner build; exact command: `cd backend && set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package`.
 - Exact next action: owner runs the DB-backed package with the command above and reports the result; do not start T-011 until the T-009c verification result is known.
 
