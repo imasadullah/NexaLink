@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Document ID | DOC-19 |
-| Version | 0.6 (Draft) |
-| Date | 2026-12-14 |
+| Version | 0.7 (Draft) |
+| Date | 2026-12-20 |
 | Covers original deliverables | #63 Risk Register, #64 Open Questions and Decision Log, #65 Requirements Traceability Matrix (summary) |
 | Authority | **This document overrides older statements in DOC-01 – DOC-08 and CR-001 where they conflict** (see §2). Keep updating it whenever a decision changes. |
 
@@ -87,7 +87,9 @@
 | D-043 | Use `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'`. The style allowance permits Angular-generated component `<style>` elements and style attributes; script execution remains self-only with no `unsafe-inline` or `unsafe-eval`. Keep all app resources local and check every CSP change in a real browser with the console open. | Accepted (T-009) |
 | D-044 | The locked-account response is distinguishable from a wrong password; accepted risk for v1 (single-laptop, localhost only). | Accepted |
 | D-045 | Lockout can be used as denial of service against a user and can reach 240 minutes; accepted risk, recorded for review. | Accepted |
-| D-046 | Production uses two MySQL accounts, provisioned by installer T-038: (1) a migration account with DDL rights, used only by Flyway at startup and upgrade; (2) a runtime application account with SELECT/INSERT/UPDATE/DELETE only on mutable tables, and only SELECT/INSERT on `audit_log` and `login_history`. No schema-wide write grants (DOC-13 §3.4). A versioned repository file lists grants in one section per migration; an installer test reads and checks effective privileges. Any audit purge uses a separate maintenance account. Development and tests keep one account, and test audit-row deletes remain until T-038. | Proposed |
+| D-046 | Production uses two MySQL accounts, provisioned by installer T-038: (1) a migration account with DDL rights, used only by Flyway at startup and upgrade; (2) a runtime application account with SELECT/INSERT/UPDATE/DELETE only on mutable tables, and only SELECT/INSERT on `audit_log` and `login_history`. No schema-wide write grants (DOC-13 §3.4). A versioned repository file lists grants in one section per migration; an installer test reads and checks effective privileges. Any audit purge uses a separate maintenance account. Development and tests keep one account, and test audit-row deletes remain until T-038. | Accepted |
+| D-047 | Anyone at the login page can lock out the only Owner for up to 240 minutes. The recovery-code reset in T-010b clears the lock. | Accepted |
+| D-048 | The locked-account response reveals that the account is locked. | Accepted |
 
 ## 4. Open Questions (status)
 
@@ -177,3 +179,4 @@ After each task or discussion: add decisions (D-xxx), record deviations as errat
 | 0.4 | 2026-11-30 | Added T-008 command-mode startup erratum E-17 |
 | 0.5 | 2026-12-07 | Added E-21 for the DOC-12 `connection.package_change` matrix mapping |
 | 0.6 | 2026-12-14 | Added proposed D-046 and audit alteration risk R-21 |
+| 0.7 | 2026-12-20 | Accepted D-046; recorded Owner lockout and locked-account disclosure risks (D-047–D-048) |

@@ -17,12 +17,12 @@
 - Local service checks: `curl -i http://127.0.0.1:8080/`; `curl http://127.0.0.1:8080/api/v1/system/ping`; `lsof -nP -iTCP:8080 -sTCP:LISTEN`.
 
 ## 3. Status
-- Status: T-009c implementation is complete; awaiting owner DB-backed package verification. Audit append-only privileges are deferred to T-038 by D-046.
-- Last completed sub-step: Confirmed clean working tree, no diff, and recent implementation commits; sandbox cannot run Maven/MySQL, so T-009c is handed off for owner package verification.
+- Status: T-010 in progress; sub-step A is complete. T-009, T-009b-1, and T-009c are complete; owner reports the DB-backed build passed.
+- Last completed sub-step: T-010 sub-step A: reconciled T-009 completion, audited deferred security items against code, and recorded D-046–D-048 and R-21 status in DOC-19.
 - Next 3 tasks:
-  1. Run DB-backed backend package to verify T-009c; audit grant changes and related fixture changes are deferred to T-038.
-  2. T-011: user and role management UI and profile.
-  3. T-010b: recovery-code reset (E-20), when sequenced after prerequisite security follow-ups.
+  1. T-010 sub-step B: users endpoints (users, activate/deactivate, unlock, reset-password, user roles).
+  2. T-010 sub-step C: roles and permissions, including permission-cache refactor.
+  3. T-010 sub-step D: sessions endpoints and role_version/end-session recheck.
 - T-011 must not start before deferred fixes a, c, e, j are done. T-010b (recovery-code reset, E-20) stays later.
 
 ## 4. Completed tasks
@@ -55,19 +55,18 @@
 - T-009c deferred fix k, fourth item: Profile resolves linked employee IDs to existing employee public UUIDs and omits internal session database ID. Focused test covers UUID mapping and session ID absence; session-specific test lookups now derive DB IDs from token hashes. `CI=true npm run build` passed; Maven/MySQL not run in sandbox, awaiting owner package. Files: `identity/application/AuthService.java`, `identity/AuthServiceTest.java`, frontend `core/auth.models.ts`, `app.spec.ts`.
 - Failed owner build fix: removed the obsolete `sessionId` constructor argument from the `CurrentUserTest` Profile fixture. Maven/MySQL not run in sandbox; awaiting owner build. File: `backend/src/test/java/com/nexalink/isp/security/CurrentUserTest.java`.
 - T-009c deferred fix k, fifth item: shared security filter sends Permissions-Policy and same-origin Cross-Origin-Resource-Policy headers; integration and MockMvc assertions cover normal and filter-error responses. Maven/MySQL not run in sandbox; awaiting owner package. Files: `common/api/RequestSecurityFilter.java`, `system/api/FrontendSecurityIntegrationTest.java`, `system/api/SystemControllerTest.java`.
-- T-009c audit-privilege item: deferred to T-038 by proposed DOC-19 D-046; runtime split-account grants, effective-privilege installer test, and audit cleanup fixture changes are not part of current implementation.
-- T-009c verification handoff: confirmed clean tree and recent implementation commits; Maven/MySQL package was not run in this sandbox. Owner package remains pending with the exact command in §2 and §5.
+- T-009c audit-privilege item: deferred to T-038 by accepted DOC-19 D-046; runtime split-account grants, effective-privilege installer test, and audit cleanup fixture changes are not implemented.
+- T-009, T-009b-1, and T-009c closeout: owner reports the DB-backed package passed; sub-step A checked the latest code and history. DOC-19 D-046–D-048 and R-21 updated. Files: `AI_STATE.md`, `docs/decision-log-errata-and-risk-register.md`.
 
 ## 5. In-progress checkpoint
-Task: T-009c implementation complete; audit append-only privileges deferred to T-038 by proposed D-046; package verification awaits owner build.
-- Done so far: password minimum comes from `security.password_min_length`; inputs enforce bcrypt's 72 UTF-8 byte cap. `/` and `/index.html` use no-cache headers. Login session cookie has no `Max-Age`, with MockMvc assertion. Profile resolves employee IDs to existing employee public UUIDs and omits internal session IDs. Permissions-Policy permits same-origin camera use and denies microphone/geolocation; CORP is `same-origin`.
+Task: T-010; sub-step A complete; proceed only with sub-step B after this checkpoint.
+- Done so far: Git tree was clean before these documentation updates. Checked T-009c security hardening a–j against implementation and focused tests; all are implemented. Owner reports the DB-backed package passed. Accepted D-046 and recorded D-047/D-048; R-21 remains score 6 until T-038.
 - Remaining:
-  1. Run DB-backed backend package for T-009c; awaiting owner build.
-  2. Audit grants, effective-privilege verification, and audit cleanup fixture changes are deferred to T-038 by proposed D-046.
-- Uncommitted files: AI_STATE.md (this session handoff update).
-- Current problem: sandbox cannot run Maven or MySQL; no implementation issue remains in T-009c.
-- Verification: awaiting owner build; exact command: `cd backend && set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package`.
-- Exact next action: owner runs the DB-backed package with the command above and reports the result; do not start T-011 until the T-009c verification result is known.
+  1. Start T-010 sub-step B per its exact endpoint scope and checkpoint after completion.
+- Uncommitted files: `AI_STATE.md`, `docs/decision-log-errata-and-risk-register.md`.
+- Current problem: none for sub-step A. Maven/MySQL are unavailable in the sandbox; no build was run.
+- Verification: owner-reported T-009c DB-backed package passed. For current code after later T-010 changes, exact command: `cd backend && set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package`.
+- Exact next action: begin T-010 sub-step B only in the next checkpoint/session.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied; DB variables are external and no `.zshrc` modification was needed for database configuration.
@@ -93,8 +92,11 @@ Task: T-009c implementation complete; audit append-only privileges deferred to T
 - Attachment GPS EXIF default is true for customer attachments and false for technician site photos; bootstrap stores general default true. Context enforcement belongs with attachment handling.
 - T-009 manual browser outcomes remain unreported for TC-AUTH-008 Back after logout, cookie flags, storage, CSRF header, weak-password message, timeout behavior and `/auth/session` 403. CSP console check passed and look was approved. Logged-out GET session gives `401 AUTH_SESSION_EXPIRED`; POST without valid CSRF gives `403 CSRF_INVALID` before session evaluation; with valid CSRF/no session it gives 401. Forced-password-change session may give `403 AUTH_PASSWORD_CHANGE_REQUIRED` either method. Earlier browser 403 remains unattributed without response body/session/CSRF state; auth behavior unchanged.
 
+### Deferred security hardening
+- T-038: production migration/runtime MySQL account split and effective privilege verification; until implemented, the application account can alter `audit_log` (R-21, score 6).
+
 ### Deferred
-- D-046 (Proposed) defers production split-account provisioning, table-specific grants, effective-privilege installer verification, and audit cleanup fixture changes to T-038. Until then, the application account can alter `audit_log`; see DOC-19 risk R-21 (score 6). Development/tests continue using one account and test audit deletes remain unchanged.
+- D-046 (Accepted) assigns production split-account provisioning, table-specific grants, effective-privilege installer verification, and audit cleanup fixture changes to T-038. Until then, the application account can alter `audit_log`; see DOC-19 risk R-21 (score 6). Development/tests continue using one account and test audit deletes remain unchanged.
 
 ## 8. Known issues
 - Existing Angular build warning and npm audit/install-script notices remain; no `npm audit fix` was run. Maven optional Flyway/Redgate metadata may log 401 although dependency resolution/tests succeeded.
@@ -119,5 +121,5 @@ g) DONE — RequestSecurityFilter runs first so filter-generated 401/403 carry C
 h) DONE — audit rows use the request correlation ID (`c002ff0`).
 i) DONE — session idle/absolute/reauth timeouts read `session.*` settings; idle expiry is clamped to absolute expiry. Regression coverage added (`2923e98`).
 j) DONE — frontend session expiry/error handling, guard injection, absolute countdown, and single-flight CSRF refresh (`5b0032b`).
-k) DONE except audit append-only privileges deferred by proposed D-046 to T-038: password minimum setting and 72-byte rule (`30ae2de`); index no-cache (`dd71834`); session cookie without Max-Age (`8fdade7`); public employee UUIDs/no session ID in Profile (`3c4858a`); Permissions-Policy/CORP (`db467a0`). Password maximum remains Q-14.
+k) DONE except audit append-only privileges deferred by accepted D-046 to T-038: password minimum setting and 72-byte rule (`30ae2de`); index no-cache (`dd71834`); session cookie without Max-Age (`8fdade7`); public employee UUIDs/no session ID in Profile (`3c4858a`); Permissions-Policy/CORP (`db467a0`). Password maximum remains Q-14.
 T-009 manual acceptance (TC-AUTH-008 Back after logout, cookie flags, CSRF header, timeout test) was never reported; still open.
