@@ -25,6 +25,7 @@ import java.nio.file.Path;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -55,6 +56,8 @@ class RoleQueryControllerTest {
     private String username;
     private final java.util.List<String> createdRoleIds = new java.util.ArrayList<>();
     private final java.util.List<String> extraUsernames = new java.util.ArrayList<>();
+    private final java.util.List<String> extraAuditEntityIds = new java.util.ArrayList<>();
+    private final Map<String, SystemRoleSnapshot> systemRoleSnapshots = new HashMap<>();
 
     @AfterEach
     void cleanup() {
@@ -82,6 +85,12 @@ class RoleQueryControllerTest {
             jdbc.update("DELETE ur FROM user_role ur JOIN app_user u ON u.id=ur.user_id WHERE u.username_normalized=?", extraUsername);
             jdbc.update("DELETE FROM app_user WHERE username_normalized=?", extraUsername);
         }
+        for (String entityId : extraAuditEntityIds) jdbc.update("DELETE FROM audit_log WHERE entity_type='ROLE' AND entity_id=?", entityId);
+        systemRoleSnapshots.forEach((roleId, snapshot) -> {
+            jdbc.update("UPDATE role SET version=? WHERE public_id=?", snapshot.version(), roleId);
+            snapshot.userRoleVersions().forEach((userId, version) ->
+                    jdbc.update("UPDATE app_user SET role_version=? WHERE public_id=?", version, userId));
+        });
     }
 
     @Test
@@ -112,6 +121,11 @@ class RoleQueryControllerTest {
                 (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
                     actual.put(new RolePermissionKey(rs.getString("name"), rs.getString("code")), rs.getString("data_scope"));
                 });
+        Map<RolePermissionKey, String> defaults = new HashMap<>();
+        jdbc.query("SELECT r.name,p.code,d.data_scope FROM role r JOIN role_permission_default d ON d.role_id=r.id JOIN permission p ON p.id=d.permission_id WHERE r.is_system=TRUE",
+                (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
+                    defaults.put(new RolePermissionKey(rs.getString("name"), rs.getString("code")), rs.getString("data_scope"));
+                });
 
         Set<String> expectedRoles = expected.keySet().stream().map(RolePermissionKey::role).collect(java.util.stream.Collectors.toSet());
         Set<String> actualRoles = new HashSet<>(jdbc.queryForList("SELECT name FROM role WHERE is_system=TRUE", String.class));
@@ -127,6 +141,7 @@ class RoleQueryControllerTest {
         });
         differences.sort(String::compareTo);
         assertTrue(differences.isEmpty(), () -> "DOC-12 and seeded role_permission differences: " + String.join("; ", differences));
+        assertEquals(expected, defaults, "Reset-to-default mappings must match DOC-12.");
         assertEquals(6, expectedRoles.size(), "DOC-12 should contain six default roles.");
     }
 
@@ -158,6 +173,7 @@ class RoleQueryControllerTest {
     }
 
     private record RolePermissionKey(String role, String permission) {}
+    private record SystemRoleSnapshot(int version, Map<String, Integer> userRoleVersions) {}
 
     @Test
     void unknownPublicIdReturnsStandard404() throws Exception {
@@ -189,6 +205,9 @@ class RoleQueryControllerTest {
                         .cookie(new jakarta.servlet.http.Cookie("NEXALINK_SESSION", token)))
                 .andExpect(status().isForbidden()).andReturn().getResponse();
         assertTrue(response.getContentAsString().contains("FORBIDDEN"));
+        mvc.perform(get("/api/v1/permissions").header("Host", "localhost")
+                        .cookie(new jakarta.servlet.http.Cookie("NEXALINK_SESSION", token)))
+                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -325,6 +344,70 @@ class RoleQueryControllerTest {
                 .andExpect(status().isConflict());
         jdbc.update("DELETE FROM user_role WHERE user_id=? AND role_id=?", assignedPk, rolePk);
         jdbc.update("DELETE FROM app_user WHERE id=?", assignedPk);
+    }
+
+    @Test
+    void permissionCatalogueIsGroupedByAreaAndRequiresRoleManage() throws Exception {
+        Session session = ownerSession();
+        var response = mvc.perform(get("/api/v1/permissions").header("Host", "localhost")
+                        .cookie(session.sessionCookie(), session.csrfCookie()))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        String body = response.getContentAsString();
+        List<Map<String, Object>> areas = com.jayway.jsonpath.JsonPath.read(body, "$.areas");
+        Map<String, Object> customerArea = areas.stream()
+                .filter(area -> "customer".equals(area.get("area"))).findFirst().orElseThrow();
+        List<Map<String, Object>> customerPermissions = (List<Map<String, Object>>) customerArea.get("permissions");
+        Map<String, Object> customerView = customerPermissions.stream()
+                .filter(permission -> "customer.view".equals(permission.get("code"))).findFirst().orElseThrow();
+        assertTrue(customerView.containsKey("description"));
+    }
+
+    @Test
+    void resetToDefaultRestoresSystemRoleMappingsAndBumpsAssignedUsers() throws Exception {
+        Session session = ownerSession();
+        String roleId = jdbc.queryForObject("SELECT public_id FROM role WHERE name='Manager'", String.class);
+        long rolePk = jdbc.queryForObject("SELECT id FROM role WHERE public_id=?", Long.class, roleId);
+        extraAuditEntityIds.add(roleId);
+        int originalRoleVersion = jdbc.queryForObject("SELECT version FROM role WHERE id=?", Integer.class, rolePk);
+        Map<String, Integer> originalUserVersions = new HashMap<>();
+        jdbc.query("SELECT u.public_id,u.role_version FROM app_user u JOIN user_role ur ON ur.user_id=u.id WHERE ur.role_id=?",
+                (rs, row) -> originalUserVersions.put(rs.getString(1), rs.getInt(2)), rolePk);
+        systemRoleSnapshots.put(roleId, new SystemRoleSnapshot(originalRoleVersion, originalUserVersions));
+        String targetName = "manager-reset-" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
+        extraUsernames.add(targetName);
+        Timestamp now = Timestamp.from(Instant.now());
+        jdbc.update("INSERT INTO app_user (public_id,username,username_normalized,full_name,password_hash,status,must_change_password,password_changed_at,created_at,updated_at) VALUES (?,?,?,?,?,'ACTIVE',FALSE,?,?,?)",
+                UUID.randomUUID().toString(), targetName, targetName, "Synthetic Manager User", passwords.hash("Safe synthetic pass 29"), now, now, now);
+        long assignedUserId = jdbc.queryForObject("SELECT id FROM app_user WHERE username_normalized=?", Long.class, targetName);
+        jdbc.update("INSERT INTO user_role (user_id,role_id,assigned_at) VALUES (?,?,?)", assignedUserId, rolePk, now);
+        int userRoleVersion = jdbc.queryForObject("SELECT role_version FROM app_user WHERE id=?", Integer.class, assignedUserId);
+        int roleVersion = jdbc.queryForObject("SELECT version FROM role WHERE id=?", Integer.class, rolePk);
+
+        mvc.perform(put("/api/v1/roles/{id}/permissions", roleId).header("Host", "localhost")
+                        .cookie(session.sessionCookie(), session.csrfCookie()).header("X-CSRF-Token", session.csrf())
+                        .contentType("application/json").content("{\"version\":" + roleVersion + ",\"permissions\":[]}"))
+                .andExpect(status().isOk());
+        assertEquals(userRoleVersion + 1, jdbc.queryForObject("SELECT role_version FROM app_user WHERE id=?", Integer.class, assignedUserId));
+
+        mvc.perform(post("/api/v1/roles/{id}/reset-to-default", roleId).header("Host", "localhost")
+                        .cookie(session.sessionCookie(), session.csrfCookie()).header("X-CSRF-Token", session.csrf()))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.systemRole").value(true));
+        List<String> expected = jdbc.query("SELECT p.code,d.data_scope FROM role_permission_default d "
+                        + "JOIN permission p ON p.id=d.permission_id WHERE d.role_id=? ORDER BY p.code",
+                (rs, row) -> rs.getString(1) + ":" + rs.getString(2), rolePk);
+        List<String> actual = jdbc.query("SELECT p.code,rp.data_scope FROM role_permission rp "
+                        + "JOIN permission p ON p.id=rp.permission_id WHERE rp.role_id=? ORDER BY p.code",
+                (rs, row) -> rs.getString(1) + ":" + rs.getString(2), rolePk);
+        assertEquals(expected, actual);
+        assertEquals(userRoleVersion + 2, jdbc.queryForObject("SELECT role_version FROM app_user WHERE id=?", Integer.class, assignedUserId));
+        assertEquals(roleVersion + 2, jdbc.queryForObject("SELECT version FROM role WHERE id=?", Integer.class, rolePk));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE entity_type='ROLE' AND entity_id=? AND action='ROLE_PERMISSIONS_RESET'", Integer.class, roleId));
+
+        String customRoleId = createRole(session, "No defaults " + UUID.randomUUID());
+        mvc.perform(post("/api/v1/roles/{id}/reset-to-default", customRoleId).header("Host", "localhost")
+                        .cookie(session.sessionCookie(), session.csrfCookie()).header("X-CSRF-Token", session.csrf()))
+                .andExpect(status().isConflict());
     }
 
     @Test

@@ -70,6 +70,15 @@ public class RoleCommandController {
         return queries.get(publicId);
     }
 
+    @PostMapping("/{publicId}/reset-to-default")
+    @RequiresPermission("role.manage")
+    @RequiresRecentAuth
+    public RoleQueryController.RoleDetail resetToDefault(@PathVariable String publicId, HttpServletRequest request) {
+        AuthService.Profile profile = (AuthService.Profile) request.getAttribute(SessionAuthenticationFilter.CURRENT_PROFILE);
+        administration.resetToDefault(profile.id(), profile, publicId);
+        return queries.get(publicId);
+    }
+
     private static String actor(HttpServletRequest request) {
         AuthService.Profile profile = (AuthService.Profile) request.getAttribute(SessionAuthenticationFilter.CURRENT_PROFILE);
         return profile.id();

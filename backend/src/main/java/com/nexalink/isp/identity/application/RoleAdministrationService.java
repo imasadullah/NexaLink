@@ -171,6 +171,54 @@ public class RoleAdministrationService {
         return new Mutation(publicId, currentVersion + 1);
     }
 
+    @Transactional
+    public Mutation resetToDefault(String actorPublicId, AuthService.Profile actorProfile, String publicId) {
+        Map<String, Object> role = lockRole(publicId);
+        if (!Boolean.TRUE.equals(role.get("is_system"))) throw conflict("Only system roles have default permissions.");
+        long roleId = ((Number) role.get("id")).longValue();
+        int currentVersion = ((Number) role.get("version")).intValue();
+        long actorId = jdbc.queryForObject("SELECT id FROM app_user WHERE public_id=?", Long.class, actorPublicId);
+        boolean actorHoldsRole = jdbc.queryForObject("SELECT COUNT(*) FROM user_role WHERE user_id=? AND role_id=?",
+                Integer.class, actorId, roleId) > 0;
+        if (!AuthorizationRules.mayEditRolePermissions(actorHoldsRole)) {
+            throw conflict("You cannot edit permissions for a role you hold.");
+        }
+
+        List<PermissionAssignment> defaults = jdbc.query("SELECT p.code,d.data_scope FROM role_permission_default d "
+                        + "JOIN permission p ON p.id=d.permission_id WHERE d.role_id=? ORDER BY p.code",
+                (rs, row) -> new PermissionAssignment(rs.getString("code"), rs.getString("data_scope")), roleId);
+        if (defaults.isEmpty()) throw conflict("Default permissions are unavailable for this system role.");
+        Set<String> codes = defaults.stream().map(PermissionAssignment::permissionCode)
+                .collect(java.util.stream.Collectors.toSet());
+        boolean owner = actorProfile.roles().contains("ISP Owner");
+        Set<String> held = actorProfile.permissions().stream().map(Permission::code)
+                .collect(java.util.stream.Collectors.toSet());
+        if (!AuthorizationRules.mayGrant(held, codes, owner)) {
+            throw validation("permissions", "PERMISSION_ESCALATION", "You cannot grant a permission you do not hold.");
+        }
+        if (!owner) {
+            Map<String, String> heldScopes = actorProfile.permissions().stream().collect(java.util.stream.Collectors.toMap(
+                    Permission::code, Permission::scope, (a, b) -> scopeRank(a) <= scopeRank(b) ? a : b));
+            for (PermissionAssignment assignment : defaults) {
+                String heldScope = heldScopes.get(assignment.permissionCode());
+                if (heldScope != null && scopeRank(assignment.dataScope()) < scopeRank(heldScope)) {
+                    throw validation("permissions", "PERMISSION_ESCALATION", "You cannot grant a wider data scope than you hold.");
+                }
+            }
+        }
+
+        Actor actor = actor(actorPublicId);
+        Timestamp now = Timestamp.from(clock.instant());
+        jdbc.update("DELETE FROM role_permission WHERE role_id=?", roleId);
+        jdbc.update("INSERT INTO role_permission (role_id,permission_id,data_scope) "
+                + "SELECT role_id,permission_id,data_scope FROM role_permission_default WHERE role_id=?", roleId);
+        jdbc.update("UPDATE role SET updated_at=?,updated_by=?,version=version+1 WHERE id=?", now, actor.id(), roleId);
+        bumpAssignedUsers(roleId);
+        audit.record(actor.id(), actor.username(), "ROLE_PERMISSIONS_RESET", "ROLE", publicId,
+                "Reset permissions for role " + role.get("name") + " to defaults", "SUCCESS");
+        return new Mutation(publicId, currentVersion + 1);
+    }
+
     private static int scopeRank(String scope) {
         return switch (scope) { case "ALL" -> 0; case "ASSIGNED" -> 1; case "OWN_CREATED" -> 2; default -> 3; };
     }

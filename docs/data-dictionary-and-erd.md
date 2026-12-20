@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Document ID | DOC-10 |
-| Version | 0.1 (Draft) |
-| Date | 2026-11-18 |
+| Version | 0.2 (Draft) |
+| Date | 2026-12-20 |
 | Covers original deliverables | #19 Database Design, #20 ERD, #21 Data Dictionary, #22 Table Relationships, #23 Indexing, #24 Financial Integrity (detail), #25 Backup Data Structure |
 | Refines | DOC-07 (plan). Where this document differs from DOC-07, this document wins (see DOC-19 errata) |
 | Enum values and formats | DOC-09 |
@@ -60,6 +60,8 @@ erDiagram
   role ||--o{ user_role : grants
   role ||--o{ role_permission : holds
   permission ||--o{ role_permission : in
+  role ||--o{ role_permission_default : defaults
+  permission ||--o{ role_permission_default : default_for
   app_user ||--o{ user_session : opens
   attachment ||--o{ attachment_link : linked
   attachment }o--|| attachment_category : typed
@@ -88,6 +90,7 @@ Relationship rules not visible in the diagram: `attachment_link` points to any r
 | **role** (STD) | `name` V(80) U, `description` V(300) N, `is_system` B(false), `is_protected` B(false) (Owner), `active` B(true) |
 | **permission** | `id`, `code` V(80) U, `area` V(40), `description` V(300). Seeded, not editable |
 | **role_permission** | `role_id` FK, `permission_id` FK, `data_scope` V(20) default ALL (ALL/ASSIGNED/OWN_CREATED). U(role_id, permission_id) |
+| **role_permission_default** (APP, V005) | `role_id` FK, `permission_id` FK, `data_scope` V(20) (ALL/ASSIGNED/OWN_CREATED). Immutable, versioned baseline mappings for the six system roles; U(role_id, permission_id) |
 | **user_role** | `user_id` FK, `role_id` FK, `assigned_at` DT, `assigned_by` BI. U(user_id, role_id) |
 | **user_session** | `id`, `token_hash` CHAR(64) U, `user_id` FK, `created_at` DT, `last_activity_at` DT, `idle_expires_at` DT, `absolute_expires_at` DT, `ended_at` DT N, `end_reason` V(30) N, `user_agent` V(300) N |
 | **credential_reset** | `user_id` FK, `reset_type` V(20) (RECOVERY_CODE, VENDOR_TOKEN, OWNER_RESET), `token_hash` CHAR(64), `issued_at` DT, `expires_at` DT N, `used_at` DT N, `issued_by` BI N |
