@@ -17,12 +17,12 @@
 - Local service checks: `curl -i http://127.0.0.1:8080/`; `curl http://127.0.0.1:8080/api/v1/system/ping`; `lsof -nP -iTCP:8080 -sTCP:LISTEN`.
 
 ## 3. Status
-- Status: T-010 in progress; sub-step A is complete. T-009, T-009b-1, and T-009c are complete; owner reports the DB-backed build passed.
-- Last completed sub-step: T-010 sub-step A: reconciled T-009 completion, audited deferred security items against code, and recorded D-046–D-048 and R-21 status in DOC-19.
+- Status: T-010 in progress; sub-step B (users) is complete. T-009, T-009b-1, and T-009c are complete; owner reported the preceding build passed (79 tests, 0 failures).
+- Last completed sub-step: T-010 sub-step B: user endpoints audited; generated temporary passwords now follow the configured minimum and password policy; tests cover no-store, forced change, and password absence from audit/log output.
 - Next 3 tasks:
-  1. T-010 sub-step B: users endpoints (users, activate/deactivate, unlock, reset-password, user roles).
-  2. T-010 sub-step C: roles and permissions, including permission-cache refactor.
-  3. T-010 sub-step D: sessions endpoints and role_version/end-session recheck.
+  1. T-010 sub-step C: roles and permissions, including permission-cache refactor.
+  2. T-010 sub-step D: sessions endpoints and role_version/end-session recheck.
+  3. T-010 sub-step E: audit endpoint alignment.
 - T-011 must not start before deferred fixes a, c, e, j are done. T-010b (recovery-code reset, E-20) stays later.
 
 ## 4. Completed tasks
@@ -57,16 +57,18 @@
 - T-009c deferred fix k, fifth item: shared security filter sends Permissions-Policy and same-origin Cross-Origin-Resource-Policy headers; integration and MockMvc assertions cover normal and filter-error responses. Maven/MySQL not run in sandbox; awaiting owner package. Files: `common/api/RequestSecurityFilter.java`, `system/api/FrontendSecurityIntegrationTest.java`, `system/api/SystemControllerTest.java`.
 - T-009c audit-privilege item: deferred to T-038 by accepted DOC-19 D-046; runtime split-account grants, effective-privilege installer test, and audit cleanup fixture changes are not implemented.
 - T-009, T-009b-1, and T-009c closeout: owner reports the DB-backed package passed; sub-step A checked the latest code and history. DOC-19 D-046–D-048 and R-21 updated. Files: `AI_STATE.md`, `docs/decision-log-errata-and-risk-register.md`.
+- T-010 sub-step B: user APIs already covered create/list/detail/update, activation/deactivation, role assignment, unlock and password reset; temporary password generation now validates against `security.password_min_length` and `PasswordPolicy`. Added no-store, forced-change, and no-secret audit/log assertions. Files: `backend/src/main/java/com/nexalink/isp/identity/application/UserAdministrationService.java`, `backend/src/test/java/com/nexalink/isp/identity/api/RoleQueryControllerTest.java`.
 
 ## 5. In-progress checkpoint
-Task: T-010; sub-step A complete; proceed only with sub-step B after this checkpoint.
-- Done so far: Git tree was clean before these documentation updates. Checked T-009c security hardening a–j against implementation and focused tests; all are implemented. Owner reports the DB-backed package passed. Accepted D-046 and recorded D-047/D-048; R-21 remains score 6 until T-038.
+Task: T-010; sub-step B implementation complete, fixing shared test-data cleanup after owner package failure; do not start sub-step C.
+- Done so far: Owner package reported 79 tests, 0 failures, 2 errors at test queries for `security.password_min_length`. `BootstrapAdminServiceTest.cleanup()` deleted shared `security.%` settings and did not restore pre-test rows. Snapshot/restore now protects pre-existing settings; user tests use the production fallback (16) when the optional setting is absent, so they also run independently.
+- Existing sub-step B implementation: user APIs use public UUIDs and required permissions; versioning, session ending, role_version bumps, lockout clearing, Owner protections, audit and temporary password rules are covered. No-store and no-secret assertions remain.
 - Remaining:
-  1. Start T-010 sub-step B per its exact endpoint scope and checkpoint after completion.
-- Uncommitted files: `AI_STATE.md`, `docs/decision-log-errata-and-risk-register.md`.
-- Current problem: none for sub-step A. Maven/MySQL are unavailable in the sandbox; no build was run.
-- Verification: owner-reported T-009c DB-backed package passed. For current code after later T-010 changes, exact command: `cd backend && set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package`.
-- Exact next action: begin T-010 sub-step B only in the next checkpoint/session.
+  1. Owner reruns `RoleQueryControllerTest`, then the full DB-backed package; do not continue to sub-step C before the result.
+- Uncommitted files: `AI_STATE.md`, `backend/src/main/java/com/nexalink/isp/identity/application/UserAdministrationService.java`, `backend/src/test/java/com/nexalink/isp/identity/api/RoleQueryControllerTest.java`, `backend/src/test/java/com/nexalink/isp/identity/bootstrap/BootstrapAdminServiceTest.java`.
+- Current problem: fix is not yet verified; sandbox cannot reach MySQL, so no tests were run.
+- Verification: owner reported package failure (79 tests, 0 failures, 2 errors); source fix adds snapshot/restore of system settings deleted by bootstrap-test cleanup.
+- Exact next action: run the single test class then full package with the commands supplied in the handoff; wait for owner result before sub-step C.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied; DB variables are external and no `.zshrc` modification was needed for database configuration.

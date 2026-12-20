@@ -5,12 +5,15 @@ import com.nexalink.isp.identity.application.AuthService;
 import com.nexalink.isp.identity.application.UserAdministrationService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
@@ -40,6 +43,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@ExtendWith(OutputCaptureExtension.class)
 class RoleQueryControllerTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired RoleQueryController roles;
@@ -425,7 +429,7 @@ class RoleQueryControllerTest {
     }
 
     @Test
-    void userApiCreatesListsUpdatesAndAssignsRolesWithVersionBump() throws Exception {
+    void userApiCreatesListsUpdatesAndAssignsRolesWithVersionBump(CapturedOutput output) throws Exception {
         Session owner = ownerSession();
         String targetName = "managed" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
         extraUsernames.add(targetName);
@@ -435,9 +439,14 @@ class RoleQueryControllerTest {
                 .andExpect(status().isCreated()).andReturn().getResponse();
         String publicId = com.jayway.jsonpath.JsonPath.read(created.getContentAsString(), "$.user.publicId");
         String temporaryPassword = com.jayway.jsonpath.JsonPath.read(created.getContentAsString(), "$.temporaryPassword");
-        assertTrue(temporaryPassword.length() >= 16);
+        assertTrue(temporaryPassword.length() >= expectedTemporaryPasswordMinimum());
+        assertEquals("no-store", created.getHeader("Cache-Control"));
         String passwordHash = jdbc.queryForObject("SELECT password_hash FROM app_user WHERE public_id=?", String.class, publicId);
         assertTrue(passwords.matches(temporaryPassword, passwordHash));
+        assertTrue(jdbc.queryForObject("SELECT must_change_password FROM app_user WHERE public_id=?", Boolean.class, publicId));
+        String creationAudit = jdbc.queryForObject("SELECT CONCAT_WS(' ',summary,details) FROM audit_log WHERE entity_type='APP_USER' AND entity_id=? AND action='USER_CREATED'", String.class, publicId);
+        assertFalse(creationAudit.contains(temporaryPassword));
+        assertFalse(output.getAll().contains(temporaryPassword));
 
         mvc.perform(get("/api/v1/users").header("Host", "localhost")
                         .cookie(owner.sessionCookie(), owner.csrfCookie()).param("q",targetName).param("status","ACTIVE"))
@@ -480,7 +489,7 @@ class RoleQueryControllerTest {
     }
 
     @Test
-    void ownerCanUnlockAndResetPasswordAndBothClearLockoutState() throws Exception {
+    void ownerCanUnlockAndResetPasswordAndBothClearLockoutState(CapturedOutput output) throws Exception {
         Session owner=ownerSession();
         int activeOwners=jdbc.queryForObject("SELECT COUNT(DISTINCT u.id) FROM app_user u JOIN user_role ur ON ur.user_id=u.id JOIN role r ON r.id=ur.role_id WHERE u.status='ACTIVE' AND r.name='ISP Owner'",Integer.class);
         if (activeOwners==1) {
@@ -509,9 +518,13 @@ class RoleQueryControllerTest {
                         .cookie(owner.sessionCookie(),owner.csrfCookie()).header("X-CSRF-Token",owner.csrf()))
                 .andExpect(status().isOk()).andReturn().getResponse();
         String temporaryPassword=com.jayway.jsonpath.JsonPath.read(reset.getContentAsString(),"$.temporaryPassword");
-        assertTrue(temporaryPassword.length()>=16);
+        assertTrue(temporaryPassword.length()>=expectedTemporaryPasswordMinimum());
+        assertEquals("no-store",reset.getHeader("Cache-Control"));
         assertTrue(passwords.matches(temporaryPassword,jdbc.queryForObject("SELECT password_hash FROM app_user WHERE id=?",String.class,userId)));
         assertTrue(jdbc.queryForObject("SELECT must_change_password FROM app_user WHERE id=?",Boolean.class,userId));
+        String resetAudit=jdbc.queryForObject("SELECT CONCAT_WS(' ',summary,details) FROM audit_log WHERE entity_type='APP_USER' AND entity_id=? AND action='USER_PASSWORD_RESET'",String.class,publicId);
+        assertFalse(resetAudit.contains(temporaryPassword));
+        assertFalse(output.getAll().contains(temporaryPassword));
         assertLockoutCleared(userId);
     }
 
@@ -546,6 +559,11 @@ class RoleQueryControllerTest {
         assertEquals(0,jdbc.queryForObject("SELECT failed_attempts FROM app_user WHERE id=?",Integer.class,userId));
         assertNull(jdbc.queryForObject("SELECT locked_until FROM app_user WHERE id=?",Timestamp.class,userId));
         assertEquals(0,jdbc.queryForObject("SELECT consecutive_lockouts FROM app_user WHERE id=?",Integer.class,userId));
+    }
+    private int expectedTemporaryPasswordMinimum() {
+        var configured = jdbc.query("SELECT setting_value FROM system_setting WHERE setting_key=?",
+                (rs, row) -> Integer.parseInt(rs.getString(1)), "security.password_min_length");
+        return Math.max(16, configured.isEmpty() ? 16 : configured.getFirst());
     }
     private static void await(CountDownLatch latch) {
         try { latch.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IllegalStateException(e); }

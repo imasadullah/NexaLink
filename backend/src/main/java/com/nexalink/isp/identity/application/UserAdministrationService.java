@@ -4,6 +4,7 @@ import com.nexalink.isp.audit.AuditService;
 import com.nexalink.isp.common.api.ApiErrorResponse;
 import com.nexalink.isp.common.api.ApiValidationException;
 import com.nexalink.isp.identity.PasswordHasher;
+import com.nexalink.isp.identity.PasswordPolicy;
 import com.nexalink.isp.security.AuthorizationRules;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -162,11 +163,21 @@ public class UserAdministrationService {
     }
 
     private String temporaryPassword(String username) {
+        String configuredMinimum = jdbc.query("SELECT setting_value FROM system_setting WHERE setting_key=?",
+                rs -> rs.next() ? rs.getString(1) : null, "security.password_min_length");
+        int minimumLength = configuredMinimum == null ? 16 : Math.max(16, Integer.parseInt(configuredMinimum));
+        int length = Math.max(24, minimumLength);
+        PasswordPolicy policy = new PasswordPolicy();
         for (;;) {
-            StringBuilder value = new StringBuilder(24);
-            for (int i=0;i<24;i++) value.append(PASSWORD_CHARS.charAt(random.nextInt(PASSWORD_CHARS.length())));
-            String candidate = value.toString().toLowerCase(Locale.ROOT);
-            if (!candidate.contains(username)) return value.toString();
+            StringBuilder value = new StringBuilder(length);
+            for (int i=0;i<length;i++) value.append(PASSWORD_CHARS.charAt(random.nextInt(PASSWORD_CHARS.length())));
+            String candidate = value.toString();
+            try {
+                policy.validate(candidate, username, minimumLength);
+                return candidate;
+            } catch (IllegalArgumentException rejected) {
+                // Generate another secret when it fails a current policy rule.
+            }
         }
     }
 

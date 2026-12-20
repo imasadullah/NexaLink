@@ -3,6 +3,7 @@ package com.nexalink.isp.identity.bootstrap;
 import com.nexalink.isp.identity.PasswordHasher;
 import com.nexalink.isp.common.application.NumberAllocationService;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -10,6 +11,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.util.Map;
+import java.sql.Timestamp;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -22,6 +25,17 @@ class BootstrapAdminServiceTest {
     @Autowired NumberAllocationService numbers;
     private Long ownerId;
     private String businessPublicId;
+    private List<SystemSettingSnapshot> originalSystemSettings;
+
+    @BeforeEach
+    void captureSystemSettings() {
+        originalSystemSettings = jdbc.query("SELECT public_id,setting_key,setting_value,value_type,created_at,updated_at FROM system_setting "
+                        + "WHERE setting_key LIKE 'session.%' OR setting_key LIKE 'security.%' OR setting_key LIKE 'system.%' "
+                        + "OR setting_key LIKE 'audit.%' OR setting_key LIKE 'idempotency.%' OR setting_key LIKE 'license.%'",
+                (rs, row) -> new SystemSettingSnapshot(rs.getString("public_id"), rs.getString("setting_key"),
+                        rs.getString("setting_value"), rs.getString("value_type"), rs.getTimestamp("created_at"),
+                        rs.getTimestamp("updated_at")));
+    }
 
     @AfterEach
     void cleanup() {
@@ -42,6 +56,11 @@ class BootstrapAdminServiceTest {
         jdbc.update("DELETE FROM system_setting WHERE setting_key LIKE 'session.%' OR setting_key LIKE 'security.%' "
                 + "OR setting_key LIKE 'system.%' OR setting_key LIKE 'audit.%' OR setting_key LIKE 'idempotency.%' "
                 + "OR setting_key LIKE 'license.%'");
+        for (SystemSettingSnapshot setting : originalSystemSettings) {
+            jdbc.update("INSERT INTO system_setting (public_id,setting_key,setting_value,value_type,created_at,updated_at) "
+                            + "VALUES (?,?,?,?,?,?)", setting.publicId(), setting.key(), setting.value(), setting.type(),
+                    setting.createdAt(), setting.updatedAt());
+        }
     }
 
     @Test
@@ -146,4 +165,7 @@ class BootstrapAdminServiceTest {
             default -> "INT";
         };
     }
+
+    private record SystemSettingSnapshot(String publicId, String key, String value, String type,
+                                         Timestamp createdAt, Timestamp updatedAt) { }
 }
