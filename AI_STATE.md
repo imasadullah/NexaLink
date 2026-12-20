@@ -18,7 +18,7 @@
 
 ## 3. Status
 - Status: T-009c implementation is complete; awaiting owner DB-backed package verification. Audit append-only privileges are deferred to T-038 by D-046.
-- Last completed sub-step: Confirmed clean working tree, no diff, and recent implementation commits; awaiting owner build.
+- Last completed sub-step: Confirmed clean working tree, no diff, and recent implementation commits; sandbox cannot run Maven/MySQL, so T-009c is handed off for owner package verification.
 - Next 3 tasks:
   1. Run DB-backed backend package to verify T-009c; audit grant changes and related fixture changes are deferred to T-038.
   2. T-011: user and role management UI and profile.
@@ -64,7 +64,7 @@ Task: T-009c implementation complete; audit append-only privileges deferred to T
 - Remaining:
   1. Run DB-backed backend package for T-009c; awaiting owner build.
   2. Audit grants, effective-privilege verification, and audit cleanup fixture changes are deferred to T-038 by proposed D-046.
-- Uncommitted files: none at session start; this handoff update is the only expected working-tree change.
+- Uncommitted files: AI_STATE.md (this session handoff update).
 - Current problem: sandbox cannot run Maven or MySQL; no implementation issue remains in T-009c.
 - Verification: awaiting owner build; exact command: `cd backend && set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package`.
 - Exact next action: owner runs the DB-backed package with the command above and reports the result; do not start T-011 until the T-009c verification result is known.
