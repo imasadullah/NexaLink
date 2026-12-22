@@ -1,7 +1,10 @@
 package com.nexalink.isp.identity.api;
 
+import com.jayway.jsonpath.JsonPath;
 import com.nexalink.isp.identity.PasswordHasher;
 import com.nexalink.isp.identity.application.AuthService;
+import com.nexalink.isp.identity.application.AuthException;
+import com.nexalink.isp.identity.application.RoleAdministrationService;
 import com.nexalink.isp.identity.application.UserAdministrationService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -14,9 +17,13 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import com.nexalink.isp.security.RequiresPermission;
 
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -45,11 +52,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @ExtendWith(OutputCaptureExtension.class)
+@Import(RoleQueryControllerTest.PaymentPermissionProbe.class)
 class RoleQueryControllerTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired RoleQueryController roles;
     @Autowired AuthService auth;
     @Autowired UserAdministrationService userAdministration;
+    @Autowired RoleAdministrationService roleAdministration;
     @Autowired PasswordHasher passwords;
     @Autowired MockMvc mvc;
     @Autowired RequestMappingHandlerMapping mappings;
@@ -85,8 +94,16 @@ class RoleQueryControllerTest {
             jdbc.update("DELETE ur FROM user_role ur JOIN app_user u ON u.id=ur.user_id WHERE u.username_normalized=?", extraUsername);
             jdbc.update("DELETE FROM app_user WHERE username_normalized=?", extraUsername);
         }
-        for (String entityId : extraAuditEntityIds) jdbc.update("DELETE FROM audit_log WHERE entity_type='ROLE' AND entity_id=?", entityId);
+        for (String entityId : extraAuditEntityIds) jdbc.update("DELETE FROM audit_log WHERE entity_type IN ('ROLE','USER_SESSION') AND entity_id=?", entityId);
         systemRoleSnapshots.forEach((roleId, snapshot) -> {
+            Long rolePk = jdbc.query("SELECT id FROM role WHERE public_id=?", rs -> rs.next() ? rs.getLong(1) : null, roleId);
+            if (rolePk != null) {
+                jdbc.update("DELETE FROM role_permission WHERE role_id=?", rolePk);
+                for (RolePermissionState permission : snapshot.permissions()) {
+                    jdbc.update("INSERT INTO role_permission (role_id,permission_id,data_scope) "
+                                    + "SELECT ?,id,? FROM permission WHERE code=?", rolePk, permission.scope(), permission.code());
+                }
+            }
             jdbc.update("UPDATE role SET version=? WHERE public_id=?", snapshot.version(), roleId);
             snapshot.userRoleVersions().forEach((userId, version) ->
                     jdbc.update("UPDATE app_user SET role_version=? WHERE public_id=?", version, userId));
@@ -173,7 +190,27 @@ class RoleQueryControllerTest {
     }
 
     private record RolePermissionKey(String role, String permission) {}
-    private record SystemRoleSnapshot(int version, Map<String, Integer> userRoleVersions) {}
+    private record SystemRoleSnapshot(int version, Map<String, Integer> userRoleVersions,
+                                      List<RolePermissionState> permissions) {}
+    private record RolePermissionState(String code, String scope) {}
+
+    private SystemRoleSnapshot snapshotSystemRole(long rolePk) {
+        int version = jdbc.queryForObject("SELECT version FROM role WHERE id=?", Integer.class, rolePk);
+        Map<String, Integer> userVersions = new HashMap<>();
+        jdbc.query("SELECT u.public_id,u.role_version FROM app_user u JOIN user_role ur ON ur.user_id=u.id WHERE ur.role_id=?",
+                (rs, row) -> userVersions.put(rs.getString(1), rs.getInt(2)), rolePk);
+        List<RolePermissionState> permissions = jdbc.query("SELECT p.code,rp.data_scope FROM role_permission rp "
+                        + "JOIN permission p ON p.id=rp.permission_id WHERE rp.role_id=? ORDER BY p.code",
+                (rs, row) -> new RolePermissionState(rs.getString(1), rs.getString(2)), rolePk);
+        return new SystemRoleSnapshot(version, userVersions, permissions);
+    }
+
+    @RestController
+    static class PaymentPermissionProbe {
+        @GetMapping("/api/v1/test/payment-create")
+        @RequiresPermission("payment.create")
+        Map<String, Boolean> check() { return Map.of("allowed", true); }
+    }
 
     @Test
     void unknownPublicIdReturnsStandard404() throws Exception {
@@ -206,6 +243,9 @@ class RoleQueryControllerTest {
                 .andExpect(status().isForbidden()).andReturn().getResponse();
         assertTrue(response.getContentAsString().contains("FORBIDDEN"));
         mvc.perform(get("/api/v1/permissions").header("Host", "localhost")
+                        .cookie(new jakarta.servlet.http.Cookie("NEXALINK_SESSION", token)))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/sessions").header("Host", "localhost")
                         .cookie(new jakarta.servlet.http.Cookie("NEXALINK_SESSION", token)))
                 .andExpect(status().isForbidden());
     }
@@ -369,10 +409,7 @@ class RoleQueryControllerTest {
         long rolePk = jdbc.queryForObject("SELECT id FROM role WHERE public_id=?", Long.class, roleId);
         extraAuditEntityIds.add(roleId);
         int originalRoleVersion = jdbc.queryForObject("SELECT version FROM role WHERE id=?", Integer.class, rolePk);
-        Map<String, Integer> originalUserVersions = new HashMap<>();
-        jdbc.query("SELECT u.public_id,u.role_version FROM app_user u JOIN user_role ur ON ur.user_id=u.id WHERE ur.role_id=?",
-                (rs, row) -> originalUserVersions.put(rs.getString(1), rs.getInt(2)), rolePk);
-        systemRoleSnapshots.put(roleId, new SystemRoleSnapshot(originalRoleVersion, originalUserVersions));
+        systemRoleSnapshots.put(roleId, snapshotSystemRole(rolePk));
         String targetName = "manager-reset-" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
         extraUsernames.add(targetName);
         Timestamp now = Timestamp.from(Instant.now());
@@ -408,6 +445,81 @@ class RoleQueryControllerTest {
         mvc.perform(post("/api/v1/roles/{id}/reset-to-default", customRoleId).header("Host", "localhost")
                         .cookie(session.sessionCookie(), session.csrfCookie()).header("X-CSRF-Token", session.csrf()))
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    void listsActiveSessionsAndForceEndsOnlyTheSelectedPublicId() throws Exception {
+        Session owner = ownerSession();
+        String targetName = "session-target-" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
+        extraUsernames.add(targetName);
+        Timestamp now = Timestamp.from(Instant.now());
+        String targetPublicId = UUID.randomUUID().toString();
+        String sessionPublicId = UUID.randomUUID().toString();
+        String targetToken = UUID.randomUUID().toString();
+        extraAuditEntityIds.add(sessionPublicId);
+        jdbc.update("INSERT INTO app_user (public_id,username,username_normalized,full_name,password_hash,status,must_change_password,password_changed_at,created_at,updated_at) VALUES (?,?,?,?,?,'ACTIVE',FALSE,?,?,?)",
+                targetPublicId, targetName, targetName, "Synthetic Session Target", passwords.hash("Safe synthetic pass 29"), now, now, now);
+        jdbc.update("INSERT INTO user_session (public_id,token_hash,user_id,created_at,last_activity_at,idle_expires_at,absolute_expires_at) VALUES (?,?,?,?,?,?,?)",
+                sessionPublicId, tokenHash(targetToken), jdbc.queryForObject("SELECT id FROM app_user WHERE public_id=?", Long.class, targetPublicId),
+                now, now, Timestamp.from(now.toInstant().plusSeconds(600)), Timestamp.from(now.toInstant().plusSeconds(43200)));
+        assertDoesNotThrow(() -> auth.authenticate(targetToken, false));
+
+        MockHttpServletResponse listResponse = mvc.perform(get("/api/v1/sessions").header("Host", "localhost")
+                        .cookie(owner.sessionCookie(), owner.csrfCookie()).param("page", "0").param("size", "20"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.total").value(2))
+                .andReturn().getResponse();
+        List<Map<String, Object>> matchingSessions = JsonPath.read(listResponse.getContentAsString(),
+                "$.items[?(@.publicId == '" + sessionPublicId + "')]");
+        assertEquals(1, matchingSessions.size());
+        assertEquals(targetPublicId, matchingSessions.getFirst().get("userPublicId"));
+        mvc.perform(post("/api/v1/sessions/{id}/end", sessionPublicId).header("Host", "localhost")
+                        .cookie(owner.sessionCookie(), owner.csrfCookie()).header("X-CSRF-Token", owner.csrf()))
+                .andExpect(status().isNoContent());
+
+        assertEquals("FORCED_END", jdbc.queryForObject("SELECT end_reason FROM user_session WHERE public_id=?", String.class, sessionPublicId));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM login_history WHERE session_id=(SELECT id FROM user_session WHERE public_id=?) AND result='FORCED_END'", Integer.class, sessionPublicId));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE entity_type='USER_SESSION' AND entity_id=? AND action='SESSION_FORCE_END'", Integer.class, sessionPublicId));
+        assertThrows(AuthException.class, () -> auth.authenticate(targetToken, false));
+        mvc.perform(get("/api/v1/sessions").header("Host", "localhost")
+                        .cookie(owner.sessionCookie(), owner.csrfCookie()))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.total").value(1));
+        assertDoesNotThrow(() -> auth.authenticate(owner.token(), false));
+    }
+
+    @Test
+    void cashierPermissionLossIsDeniedOnTheNextRequestWithoutEndingItsSession() throws Exception {
+        Session owner = ownerSession();
+        AuthService.Profile ownerProfile = auth.authenticate(owner.token(), false);
+        String cashierRoleId = jdbc.queryForObject("SELECT public_id FROM role WHERE name='Cashier / Accountant'", String.class);
+        long cashierRolePk = jdbc.queryForObject("SELECT id FROM role WHERE public_id=?", Long.class, cashierRoleId);
+        extraAuditEntityIds.add(cashierRoleId);
+        int originalRoleVersion = jdbc.queryForObject("SELECT version FROM role WHERE id=?", Integer.class, cashierRolePk);
+        systemRoleSnapshots.put(cashierRoleId, snapshotSystemRole(cashierRolePk));
+
+        String cashierName = "synthetic-cashier-" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
+        extraUsernames.add(cashierName);
+        Timestamp now = Timestamp.from(Instant.now());
+        String cashierPublicId = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO app_user (public_id,username,username_normalized,full_name,password_hash,status,must_change_password,password_changed_at,created_at,updated_at) VALUES (?,?,?,?,?,'ACTIVE',FALSE,?,?,?)",
+                cashierPublicId, cashierName, cashierName, "Synthetic Cashier", passwords.hash("Safe synthetic pass 29"), now, now, now);
+        long cashierUserId = jdbc.queryForObject("SELECT id FROM app_user WHERE public_id=?", Long.class, cashierPublicId);
+        jdbc.update("INSERT INTO user_role (user_id,role_id,assigned_at) VALUES (?,?,?)", cashierUserId, cashierRolePk, now);
+        String cashierToken = auth.login(cashierName, "Safe synthetic pass 29", "role-version-test").token();
+        mvc.perform(get("/api/v1/test/payment-create").header("Host", "localhost")
+                        .cookie(new jakarta.servlet.http.Cookie("NEXALINK_SESSION", cashierToken)))
+                .andExpect(status().isOk());
+
+        List<RoleAdministrationService.PermissionAssignment> reduced = jdbc.query("SELECT p.code,rp.data_scope FROM role_permission rp "
+                        + "JOIN permission p ON p.id=rp.permission_id WHERE rp.role_id=? AND p.code<>'payment.create' ORDER BY p.code",
+                (rs, row) -> new RoleAdministrationService.PermissionAssignment(rs.getString(1), rs.getString(2)), cashierRolePk);
+        roleAdministration.setPermissions(ownerProfile.id(), ownerProfile, cashierRoleId, reduced, originalRoleVersion);
+        assertNull(jdbc.queryForObject("SELECT ended_at FROM user_session WHERE user_id=? AND ended_at IS NULL", Timestamp.class, cashierUserId));
+        mvc.perform(get("/api/v1/test/payment-create").header("Host", "localhost")
+                        .cookie(new jakarta.servlet.http.Cookie("NEXALINK_SESSION", cashierToken)))
+                .andExpect(status().isForbidden());
+        roleAdministration.resetToDefault(ownerProfile.id(), ownerProfile, cashierRoleId);
     }
 
     @Test
@@ -647,6 +759,14 @@ class RoleQueryControllerTest {
         var configured = jdbc.query("SELECT setting_value FROM system_setting WHERE setting_key=?",
                 (rs, row) -> Integer.parseInt(rs.getString(1)), "security.password_min_length");
         return Math.max(16, configured.isEmpty() ? 16 : configured.getFirst());
+    }
+    private static String tokenHash(String token) {
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(token.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
     }
     private static void await(CountDownLatch latch) {
         try { latch.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IllegalStateException(e); }

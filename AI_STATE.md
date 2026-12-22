@@ -17,12 +17,12 @@
 - Local service checks: `curl -i http://127.0.0.1:8080/`; `curl http://127.0.0.1:8080/api/v1/system/ping`; `lsof -nP -iTCP:8080 -sTCP:LISTEN`.
 
 ## 3. Status
-- Status: T-010 in progress; sub-step C (roles and permissions) is complete. Owner reported the preceding package passed (79 tests, 0 failures).
-- Last completed sub-step: T-010 sub-step C: added grouped permission catalogue and recent-auth system-role reset-to-default; default mappings are snapshotted by Flyway V005; tests cover DOC-12 parity, permission access, reset, audit, and role_version bumps. PermissionCache was already extracted and remains tested.
+- Status: T-010 session-list test fix applied, awaiting owner build.
+- Last completed sub-step: T-010 sub-step D: added active-session list and force-end endpoints with public UUIDs, audit/login-history writes, and coverage for immediate role_version permission refresh without ending the session.
 - Next 3 tasks:
-  1. T-010 sub-step D: sessions endpoints and role_version/end-session recheck.
-  2. T-010 sub-step E: audit endpoint alignment.
-  3. T-010 sub-step F: approvals stub.
+  1. T-010 sub-step E: audit endpoint alignment.
+  2. T-010 sub-step F: approvals stub.
+  3. T-010 sub-step G: finish and record T-010 decisions.
 - T-011 must not start before deferred fixes a, c, e, j are done. T-010b (recovery-code reset, E-20) stays later.
 
 ## 4. Completed tasks
@@ -59,16 +59,18 @@
 - T-009, T-009b-1, and T-009c closeout: owner reports the DB-backed package passed; sub-step A checked the latest code and history. DOC-19 D-046–D-048 and R-21 updated. Files: `AI_STATE.md`, `docs/decision-log-errata-and-risk-register.md`.
 - T-010 sub-step B: user APIs already covered create/list/detail/update, activation/deactivation, role assignment, unlock and password reset; temporary password generation now validates against `security.password_min_length` and `PasswordPolicy`. Added no-store, forced-change, and no-secret audit/log assertions. Files: `backend/src/main/java/com/nexalink/isp/identity/application/UserAdministrationService.java`, `backend/src/test/java/com/nexalink/isp/identity/api/RoleQueryControllerTest.java`.
 - T-010 sub-step C: added `GET /api/v1/permissions` grouped by area, `POST /api/v1/roles/{id}/reset-to-default` for seeded system roles, and immutable default role mappings in Flyway V005. Added API tests for role.manage access, DOC-12 mapping parity, reset behavior, audit and affected users' role_version. Files: `backend/src/main/java/com/nexalink/isp/identity/api/PermissionQueryController.java`, `backend/src/main/java/com/nexalink/isp/identity/api/RoleCommandController.java`, `backend/src/main/java/com/nexalink/isp/identity/application/RoleAdministrationService.java`, `backend/src/main/resources/db/migration/V005__role_permission_defaults.sql`, `backend/src/test/java/com/nexalink/isp/identity/api/RoleQueryControllerTest.java`.
+- T-010 sub-step D: added GET `/api/v1/sessions` and POST `/api/v1/sessions/{publicId}/end`; V006 adds UUID public IDs to sessions. Force-end records login history and audit in one transaction. Tests cover permission denial, session invalidation, and cashier `payment.create` loss denied on the next request without ending its session. Files: `backend/src/main/java/com/nexalink/isp/identity/api/SessionController.java`, `backend/src/main/java/com/nexalink/isp/identity/application/SessionAdministrationService.java`, `backend/src/main/java/com/nexalink/isp/identity/application/AuthService.java`, `backend/src/main/resources/db/migration/V006__user_session_public_id.sql`, `backend/src/test/java/com/nexalink/isp/identity/api/RoleQueryControllerTest.java`, `backend/src/test/java/com/nexalink/isp/identity/AuthServiceTest.java`, `docs/data-dictionary-and-erd.md`.
 
 ## 5. In-progress checkpoint
-Task: T-010; sub-step C complete; stop here before sub-step D.
-- Done so far: GET permission catalogue returns DTO groups by area under `role.manage`. System-role reset restores V002's exact shipped mappings from immutable Flyway V005 data, enforces self-role and escalation protections, audits in-transaction, and bumps role and assigned-user versions. Existing PermissionCache is a separate component keyed by role_version.
+Task: T-010; sub-step D complete; fixing session-list assertion before sub-step E.
+- Done so far: Owner package failed in `listsActiveSessionsAndForceEndsOnlyTheSelectedPublicId`: a MockMvc JSONPath filtered-list projection returned null although the session DTO and SQL include the user's public UUID as `userPublicId`. Replaced the fragile projection matcher with `JsonPath.read` of the matching item and an explicit field assertion. Added an explicit authentication assertion proving the owner's other session remains active after ending the target.
+- Session routes require `session.manage`; responses and path IDs use session/user UUIDs. Listing is paginated and includes only unended, unexpired active-user sessions. Force-end locks and ends the selected row, writes FORCED_END login history and audit in one transaction. Login now creates a session public UUID. Role permission changes continue sessions and refresh permissions from role_version; the test probe checks cashier's next payment.create request is denied without another login.
 - Remaining:
-  1. Owner runs the DB-backed package for current sub-step C changes; do not start sub-step D before the result.
-- Uncommitted files: `AI_STATE.md`, `backend/src/main/java/com/nexalink/isp/identity/api/PermissionQueryController.java`, `backend/src/main/java/com/nexalink/isp/identity/api/RoleCommandController.java`, `backend/src/main/java/com/nexalink/isp/identity/application/RoleAdministrationService.java`, `backend/src/main/resources/db/migration/V005__role_permission_defaults.sql`, `backend/src/test/java/com/nexalink/isp/identity/api/RoleQueryControllerTest.java`.
-- Current problem: none identified; Maven/MySQL are unavailable in the sandbox, so tests were not run.
-- Verification: `git diff --check` passed. The owner-reported 79-test pass was before these sub-step C changes.
-- Exact next action: owner runs `cd backend && set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package` and reports the result; then continue with sub-step D.
+  1. Owner reruns `RoleQueryControllerTest`, then the full DB-backed package; do not start sub-step E before the result.
+- Uncommitted files: `AI_STATE.md`, `backend/src/main/java/com/nexalink/isp/identity/api/SessionController.java`, `backend/src/main/java/com/nexalink/isp/identity/application/SessionAdministrationService.java`, `backend/src/main/java/com/nexalink/isp/identity/application/AuthService.java`, `backend/src/main/resources/db/migration/V006__user_session_public_id.sql`, `backend/src/test/java/com/nexalink/isp/identity/api/RoleQueryControllerTest.java`, `backend/src/test/java/com/nexalink/isp/identity/AuthServiceTest.java`, `docs/data-dictionary-and-erd.md`.
+- Current problem: session-list test fix is unverified; sandbox has no MySQL access, so the DB-backed test was not run.
+- Verification: owner reports the test's user UUID JSONPath expectation got null. Code inspection confirmed SQL joins `app_user`, selects `u.public_id AS account_public_id`, and the `SessionSummary.userPublicId` record component serializes under the expected name. The response DTO does not expose numeric IDs or session token material. Added explicit surviving-owner session authentication check; `git diff --check` to be run before handoff.
+- Exact next action: owner runs `cd backend && set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw -Dtest=RoleQueryControllerTest test`, then `cd backend && set -a; . "$HOME/.config/nexalink/db.env"; set +a; ./mvnw package`; report the result before sub-step E.
 
 ## 6. Deviations
 - MySQL uses port 49480 because 3306 was occupied; DB variables are external and no `.zshrc` modification was needed for database configuration.
@@ -80,6 +82,8 @@ Task: T-010; sub-step C complete; stop here before sub-step D.
 - T-010 2b uses the existing recent-auth declarations specified by DOC-11 for sensitive user operations; reset-password also ends all target sessions and clears lockout counters for a safe credential reset.
 - T-010 2c: DOC-11 names `q` but does not define searched columns; it searches audit username, action, entity type, entity ID, and summary.
 - T-010 sub-step C stores the immutable V002 system-role baseline in `role_permission_default` via Flyway V005; DOC-10 §2 and §4 now document that table and its relationships.
+- T-010 sub-step D adds a UUID public identifier to `user_session` with Flyway V006 so session paths and DTOs never expose internal numeric IDs; DOC-10 §4 is updated.
+- TC-USR-005 uses a test-only `payment.create` probe because the payment API is not implemented yet; no production probe route was added.
 - Deferred fix e has no DOC-18 section 4 task row; followed the explicit AI_STATE task and nearest T-005 read list.
 - Deferred fix b has no DOC-18 section 4 task row; followed the explicit AI_STATE task and nearest T-005 read list. It changes DOC-13 §4.17's early inactive-status response to honor the explicit deferred fix and DOC-06 §6.2's generic credential error goal.
 - Deferred fix f has no DOC-18 section 4 task row; followed the explicit AI_STATE task and nearest T-006 authorization read list. Its existing DB permission, denied-user, and role_version cache tests were retained and supplemented with allowlist and cookie assertions.
@@ -106,8 +110,8 @@ Task: T-010; sub-step C complete; stop here before sub-step D.
 
 ## 9. Key file map
 - `AI_PROJECT_BRIEF.md`; `docs/development-task-backlog.md`; `docs/decision-log-errata-and-risk-register.md` (project rules, task source, decisions).
-- `backend/src/main/java/com/nexalink/isp/identity/` (identity/auth; `AuthService.java` reads session timeout settings); `identity/api/IdentityRequestPath.java` (CSRF/session path normalization); `identity/api/PermissionQueryController.java`, user/role query and command controllers, `identity/application/PermissionCache.java`, `Permission.java`, `UserAdministrationService.java`, `RoleAdministrationService.java` (T-010 users/roles/permissions).
-- `backend/src/main/resources/db/migration/V005__role_permission_defaults.sql` (immutable system-role permission baseline for reset-to-default); `docs/data-dictionary-and-erd.md` §2 and §4 (identity schema and relationship map).
+- `backend/src/main/java/com/nexalink/isp/identity/` (identity/auth; `AuthService.java` reads session timeout settings); `identity/api/IdentityRequestPath.java` (CSRF/session path normalization); `identity/api/PermissionQueryController.java`, `identity/api/SessionController.java`, user/role query and command controllers, `identity/application/PermissionCache.java`, `Permission.java`, `SessionAdministrationService.java`, `UserAdministrationService.java`, `RoleAdministrationService.java` (T-010 users/roles/permissions/sessions).
+- `backend/src/main/resources/db/migration/V005__role_permission_defaults.sql` (immutable system-role permission baseline); `V006__user_session_public_id.sql` (session public UUID); `docs/data-dictionary-and-erd.md` §2 and §4 (identity schema and relationship map).
 - `backend/src/main/java/com/nexalink/isp/security/` (authorization/current user); `backend/src/main/java/com/nexalink/isp/audit/` (audit); `backend/src/main/java/com/nexalink/isp/identity/bootstrap/` (bootstrap).
 - `backend/src/main/java/com/nexalink/isp/common/api/` (shared API errors, request security headers, host checks).
 - `backend/src/main/resources/db/migration/` (Flyway); `backend/src/main/resources/static/` (Angular production output); `backend/src/main/resources/application.yml` (static serving).
