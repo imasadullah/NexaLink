@@ -84,6 +84,9 @@ class AuthServiceTest {
                 - Instant.now().getEpochSecond(), 2);
         assertNotEquals(login.token(), jdbc.queryForObject("SELECT token_hash FROM user_session WHERE user_id = " +
                 "(SELECT id FROM app_user WHERE username_normalized = ?)", String.class, username));
+        String sessionPublicId = jdbc.queryForObject("SELECT public_id FROM user_session WHERE user_id=(SELECT id FROM app_user WHERE username_normalized=?)",
+                String.class, username);
+        assertEquals(sessionPublicId, UUID.fromString(sessionPublicId).toString());
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM login_history WHERE username_attempted=? " +
                 "AND result='SUCCESS' AND session_id=?", Integer.class, username, sessionId(login)));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE username=? AND action='LOGIN_SUCCESS'",
@@ -390,8 +393,8 @@ class AuthServiceTest {
         AuthService.LoginResult second = auth.login(username, "Safe synthetic pass 29", "test-agent");
         Instant now = Instant.now();
         long userId = jdbc.queryForObject("SELECT id FROM app_user WHERE username_normalized=?", Long.class, username);
-        jdbc.update("INSERT INTO user_session (token_hash,user_id,created_at,last_activity_at,idle_expires_at,absolute_expires_at) " +
-                        "VALUES (?, ?, ?, ?, ?, ?)", "a".repeat(64), userId,
+        jdbc.update("INSERT INTO user_session (public_id,token_hash,user_id,created_at,last_activity_at,idle_expires_at,absolute_expires_at) " +
+                        "VALUES (?, ?, ?, ?, ?, ?, ?)", UUID.randomUUID().toString(), "a".repeat(64), userId,
                 java.sql.Timestamp.from(now), java.sql.Timestamp.from(now),
                 java.sql.Timestamp.from(now.plusSeconds(600)), java.sql.Timestamp.from(now.plusSeconds(43200)));
         long otherSession = jdbc.queryForObject("SELECT id FROM user_session WHERE token_hash=?", Long.class, "a".repeat(64));
@@ -500,9 +503,9 @@ class AuthServiceTest {
         long otherUserId = jdbc.queryForObject("SELECT id FROM app_user WHERE username_normalized=?", Long.class,
                 otherUsername);
         jdbc.update("""
-                INSERT INTO user_session (token_hash, user_id, created_at, last_activity_at, idle_expires_at,
-                    absolute_expires_at) VALUES (?, ?, ?, ?, ?, ?)
-                """, "b".repeat(64), otherUserId, now, now,
+                INSERT INTO user_session (public_id,token_hash, user_id, created_at, last_activity_at, idle_expires_at,
+                    absolute_expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, UUID.randomUUID().toString(), "b".repeat(64), otherUserId, now, now,
                 java.sql.Timestamp.from(now.toInstant().plusSeconds(600)),
                 java.sql.Timestamp.from(now.toInstant().plusSeconds(43200)));
     }

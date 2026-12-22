@@ -20,6 +20,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 @Service
 public class AuthService {
@@ -131,12 +132,13 @@ public class AuthService {
         random.nextBytes(tokenBytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(tokenBytes);
         String hash = sha256(token);
+        String sessionPublicId = UUID.randomUUID().toString();
         Instant absoluteExpires = now.plus(absoluteTimeout());
         Instant idleExpires = min(now.plus(idleTimeout()), absoluteExpires);
         jdbc.update("""
-                INSERT INTO user_session (token_hash, user_id, created_at, last_activity_at, idle_expires_at,
-                    absolute_expires_at, user_agent) VALUES (?, ?, ?, ?, ?, ?, ?)
-                """, hash, userId, java.sql.Timestamp.from(now), java.sql.Timestamp.from(now),
+                INSERT INTO user_session (public_id, token_hash, user_id, created_at, last_activity_at, idle_expires_at,
+                    absolute_expires_at, user_agent) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """, sessionPublicId, hash, userId, java.sql.Timestamp.from(now), java.sql.Timestamp.from(now),
                 java.sql.Timestamp.from(idleExpires), java.sql.Timestamp.from(absoluteExpires),
                 userAgent == null ? null : userAgent.substring(0, Math.min(userAgent.length(), 300)));
         Long sessionId = jdbc.queryForObject("SELECT id FROM user_session WHERE token_hash = ?", Long.class, hash);
